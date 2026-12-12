@@ -102,7 +102,7 @@ def settings_status(request):
         "stripe_webhook": bool(settings.STRIPE_WEBHOOK_SECRET),
         "email_transport": bool(settings.EMAIL_HOST and "example.invalid" not in settings.DEFAULT_FROM_EMAIL),
         "approved_store_policies": settings.STORE_POLICIES_APPROVED and StorePolicy.objects.filter(
-            slug__in=["delivery", "returns", "privacy", "terms", "store"], published=True, approved_at__isnull=False).count() == 5,
+            slug__in=["delivery", "returns", "privacy", "terms", "store"], published=True, approved_at__isnull=False, approved_by__isnull=False).count() == 5,
         "sale_ready_products": any(p.sellable for p in Product.objects.filter(status="active", is_illustrative=False)),
         "live_payments_enabled": settings.LIVE_COMMERCE_ENABLED,
         "payment_tests_confirmed": settings.LIVE_TESTS_CONFIRMED,

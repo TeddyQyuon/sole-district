@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, CaretDown, CaretLeft, CaretRight, Check, CheckCircle,
-  Fire, Funnel, GridFour, Heart, LockSimple, MapPin, Package, Plus, Rows, ShieldCheck,
-  SlidersHorizontal, Sparkle, SquaresFour, Tag, Truck, X,
+  ArrowLeft, ArrowRight, ArrowUpRight, CaretDown, Check, CheckCircle,
+  Heart, LockSimple, MapPin, Package, Plus, ShieldCheck,
+  SlidersHorizontal, Tag, Truck, X,
 } from '@phosphor-icons/react';
-import { Button, Dialog, LineItem, ProductCard, ProductGrid, useShop } from './App';
+import { Button, Dialog, LineItem, MissingItems, Modal, ProductGrid, useShop } from './App';
 import { GuestAccess } from './Account';
 import { PublishedPolicy } from './StoreInformation';
 import { AddressAutocomplete } from './components/AddressAutocomplete';
@@ -17,334 +17,10 @@ import {
   api, getCsrf, money, readStored, saveStored, shipping, sortVariantsBySize, trackEvent,
 } from './shop';
 import {
-  ACCESSORY_SUBCATEGORIES, CLOTHING_SUBCATEGORIES, discountPercent, getAvailableSizeCount,
+  changeFilter, discountPercent, matchesSearch,
   getDerivedBrands, getDerivedSilhouettes, getDerivedSubcategories, isLowStock, isNewIn, isOnSale, isSoldOut,
 } from './catalogHelpers';
-import { AnimatedCount, BrandTicker, Reveal, handleSpotlightMove } from './motion';
-
-export function Home() {
-  const { products } = useShop();
-  const [apparelTab, setApparelTab] = useState('All');
-  const newInRef = useRef(null);
-
-  const derivedBrands = useMemo(() => getDerivedBrands(products), [products]);
-
-  const newInProducts = useMemo(() => {
-    const fresh = products
-      .filter((p) => isNewIn(p))
-      .sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || ''));
-    return fresh.length >= 4 ? fresh.slice(0, 12) : products.filter((p) => p.featured || p.badge).slice(0, 10);
-  }, [products]);
-
-  const trendingSneakers = useMemo(
-    () => products.filter((p) => p.category === 'Sneakers' && (p.featured || p.badge === 'Grail' || p.badge === 'Trending')).slice(0, 8),
-    [products]
-  );
-  const yeezySneakers = useMemo(
-    () => products.filter((p) => p.brand === 'adidas Yeezy').slice(0, 4),
-    [products]
-  );
-  const jordanSneakers = useMemo(
-    () => products.filter((p) => p.brand === 'Jordan').slice(0, 4),
-    [products]
-  );
-
-  const streetwearProducts = useMemo(() => {
-    const allApparel = products.filter((p) => p.category === 'Clothing' || p.category === 'Accessories');
-    if (apparelTab === 'All') return allApparel.slice(0, 8);
-    if (apparelTab === 'Accessories') return allApparel.filter((p) => p.category === 'Accessories').slice(0, 8);
-    return allApparel.filter((p) => p.subcategory === apparelTab).slice(0, 8);
-  }, [products, apparelTab]);
-
-  // Dynamic category image tiles
-  const categoryTiles = useMemo(() => {
-    const findImg = (predicate, fallbackIdx = 0) => {
-      const match = products.find(predicate) || products[fallbackIdx] || products[0];
-      return match?.images?.[0]?.url || match?.image || '/assets/hero.webp';
-    };
-    const countMatch = (predicate) => products.filter(predicate).length;
-
-    return [
-      {
-        title: 'Sneakers',
-        eyebrow: 'VERIFIED DEADSTOCK',
-        to: '/shop?category=Sneakers',
-        count: countMatch((p) => p.category === 'Sneakers'),
-        image: findImg((p) => p.category === 'Sneakers' && p.featured, 0),
-      },
-      {
-        title: 'Hoodies & Sweats',
-        eyebrow: 'HEAVYWEIGHT FLEECE',
-        to: '/shop?category=Clothing&subcategory=' + encodeURIComponent('Hoodies & Sweats'),
-        count: countMatch((p) => p.subcategory === 'Hoodies & Sweats' || (p.category === 'Clothing' && /hoodie|sweat|crew/i.test(p.name))),
-        image: findImg((p) => p.subcategory === 'Hoodies & Sweats' || (p.category === 'Clothing' && /hoodie|sweat|crew|fleece/i.test(p.name)), 1),
-      },
-      {
-        title: 'Tees & Graphic Tops',
-        eyebrow: 'DAILY ROTATION',
-        to: '/shop?category=Clothing&subcategory=Tees',
-        count: countMatch((p) => p.subcategory === 'Tees' || (p.category === 'Clothing' && /tee|t-shirt/i.test(p.name))),
-        image: findImg((p) => p.subcategory === 'Tees' || (p.category === 'Clothing' && /tee|t-shirt|shirt/i.test(p.name)), 2),
-      },
-      {
-        title: 'Outerwear & Pants',
-        eyebrow: 'UTILITARIAN LAYERS',
-        to: '/shop?category=Clothing',
-        count: countMatch((p) => p.category === 'Clothing'),
-        image: findImg((p) => p.subcategory === 'Outerwear' || p.subcategory === 'Pants & Shorts' || p.category === 'Clothing', 3),
-      },
-      {
-        title: 'Headwear & Goods',
-        eyebrow: 'ACCESSORIES',
-        to: '/shop?category=Accessories',
-        count: countMatch((p) => p.category === 'Accessories'),
-        image: findImg((p) => p.category === 'Accessories', 4),
-      },
-    ];
-  }, [products]);
-
-  const clothingFeature = products.find((product) => product.category === 'Clothing') || products[0];
-
-  const scrollCarousel = (dir) => {
-    if (!newInRef.current) return;
-    const width = newInRef.current.clientWidth * 0.78;
-    newInRef.current.scrollBy({ left: dir * width, behavior: 'smooth' });
-  };
-
-  return (
-    <>
-      <section className="hero">
-        <img className="hero-photo" src="/assets/hero.webp" alt="Streetwear and authentic sneakers curation" fetchPriority="high" width="1586" height="992" />
-        <div className="hero-scrim" aria-hidden="true" />
-        <div className="hero-copy">
-          <div className="hero-live-row hero-stagger hero-stagger-1">
-            <span className="eyebrow">
-              <span className="live-pulse-dot" aria-hidden="true" />
-              100% AUTHENTIC SNEAKERS & STREETWEAR
-            </span>
-            <span className="hero-live-count">{products.length} VERIFIED PIECES · SG</span>
-          </div>
-          <h1 className="hero-headline">
-            <span className="hero-line-mask"><span className="hero-line-inner hero-line-1">THE NEXT</span></span>
-            <span className="hero-line-mask"><span className="hero-line-inner hero-line-2">STREET STANDARD.</span></span>
-          </h1>
-          <p className="hero-stagger hero-stagger-3">Verified authentic sneakers, heavyweight streetwear apparel, and accessories. Hand-inspected by specialists, dispatched directly from Singapore.</p>
-          <div className="hero-cta-group hero-stagger hero-stagger-4">
-            <Button to="/shop" className="hero-primary-cta">Explore collection <ArrowRight size={21} /></Button>
-            <Link to="/shop?new=true" className="button button-outline-hero">New Arrivals</Link>
-            <Link to="/shop?category=Clothing" className="button button-outline-hero">Streetwear Apparel</Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Kinetic Infinite Streetwear Label Strip */}
-      <BrandTicker brands={derivedBrands} />
-
-      {/* Dynamic Brand Marquee / Quick-Access Rail */}
-      <section className="brand-rail-section" aria-label="Shop by brand">
-        <div className="brand-pills-bar">
-          <Link to="/shop" className="brand-pill-btn active">
-            <span>All Pieces</span>
-            <span className="pill-count">{products.length}</span>
-          </Link>
-          <Link to="/shop?new=true" className="brand-pill-btn brand-pill-new">
-            <span>New In</span>
-          </Link>
-          {derivedBrands.map((b) => (
-            <Link key={b.name} to={'/shop?brand=' + encodeURIComponent(b.name)} className="brand-pill-btn">
-              <span>{b.name}</span>
-              <span className="pill-count">{b.count}</span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* Editorial Shop By Category Image Tiles */}
-      <Reveal as="section" className="section category-tiles-section">
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">CURATED DEPARTMENTS</span>
-            <h2>Shop by Category</h2>
-          </div>
-          <Link to="/shop" className="arrow-glide-link">Browse full archive <ArrowRight size={19} /></Link>
-        </div>
-        <div className="category-tiles-grid">
-          {categoryTiles.map((tile, idx) => (
-            <Link
-              key={tile.title}
-              to={tile.to}
-              className="category-tile-card spotlight-surface"
-              style={{ '--tile-idx': idx }}
-              onPointerMove={handleSpotlightMove}
-            >
-              <div className="category-tile-media">
-                <img src={tile.image} alt={tile.title} loading="lazy" />
-              </div>
-              <div className="category-tile-overlay">
-                <span className="eyebrow">{tile.eyebrow}</span>
-                <div className="category-tile-bottom">
-                  <h3>{tile.title}</h3>
-                  <span className="category-tile-cta">
-                    {tile.count > 0 ? `${tile.count} pieces` : 'Explore'} <ArrowUpRight size={16} />
-                  </span>
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </Reveal>
-
-      {/* New In Horizontal Scroller Carousel */}
-      <Reveal as="section" className="section new-in-carousel-section">
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">JUST LANDED IN SINGAPORE</span>
-            <h2>New In Rotation</h2>
-          </div>
-          <div className="carousel-controls-group">
-            <div className="carousel-arrows">
-              <button type="button" className="carousel-arrow-btn" aria-label="Scroll previous" onClick={() => scrollCarousel(-1)}>
-                <CaretLeft size={18} weight="bold" />
-              </button>
-              <button type="button" className="carousel-arrow-btn" aria-label="Scroll next" onClick={() => scrollCarousel(1)}>
-                <CaretRight size={18} weight="bold" />
-              </button>
-            </div>
-            <Link to="/shop?new=true" className="carousel-view-all arrow-glide-link">Shop all New In <ArrowRight size={18} /></Link>
-          </div>
-        </div>
-        <div className="horizontal-scroller" ref={newInRef}>
-          {newInProducts.map((product, idx) => (
-            <div key={product.id} className="scroller-item">
-              <ProductCard product={product} index={idx} />
-            </div>
-          ))}
-        </div>
-      </Reveal>
-
-      {/* Streetwear Apparel & Essentials Section */}
-      <Reveal as="section" className="section apparel-showcase-section">
-        <div className="section-heading apparel-heading">
-          <div>
-            <span className="eyebrow">HEAVYWEIGHT STREETWEAR & GOODS</span>
-            <h2>Streetwear Apparel & Essentials</h2>
-          </div>
-          <div className="apparel-filter-pills" role="tablist" aria-label="Filter streetwear showcase">
-            {['All', 'Hoodies & Sweats', 'Tees', 'Pants & Shorts', 'Outerwear', 'Accessories'].map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={apparelTab === tab}
-                className={'silhouette-chip ' + (apparelTab === tab ? 'active' : '')}
-                onClick={() => setApparelTab(tab)}
-              >
-                {tab === 'All' ? 'All Streetwear' : tab}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div key={apparelTab} className="tab-stage">
-          <ProductGrid
-            products={streetwearProducts.length ? streetwearProducts : products.filter((p) => p.category !== 'Sneakers').slice(0, 8)}
-          />
-        </div>
-        <div className="section-footer-cta">
-          <Button to="/shop?category=Clothing" className="button-light">
-            Explore All Clothing & Accessories <ArrowRight size={18} />
-          </Button>
-        </div>
-      </Reveal>
-
-      {/* Trending Sneaker Heat Grid */}
-      <Reveal as="section" className="section fresh">
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">IN THE DISTRICT</span>
-            <h2>Trending Footwear Heat</h2>
-          </div>
-          <Link to="/shop?category=Sneakers" className="arrow-glide-link">View all sneakers <ArrowRight size={19} /></Link>
-        </div>
-        <ProductGrid products={trendingSneakers.length ? trendingSneakers : products.slice(0, 8)} />
-      </Reveal>
-
-      {/* The Yeezy Vault Feature Banner */}
-      <Reveal as="section" className="vault-banner" variant="scale">
-        <div className="vault-content">
-          <span className="eyebrow vault-eyebrow">EXCLUSIVE ARCHIVE</span>
-          <h2>THE YEEZY VAULT.</h2>
-          <p>Explore the defining silhouettes that transformed footwear culture: the Boost 350 V2, the sculpted 700 Wave Runner, and ultra-comfortable Slides & Foam Runners.</p>
-          <Button to="/shop?brand=adidas+Yeezy">Shop The Vault <ArrowRight size={20} /></Button>
-        </div>
-        <div className="vault-preview-grid">
-          <ProductGrid products={yeezySneakers} />
-        </div>
-      </Reveal>
-
-      {/* Air Jordan Retro Collection */}
-      <Reveal as="section" className="section jordan-section">
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">HERITAGE GRAILS</span>
-            <h2>Air Jordan Collection</h2>
-          </div>
-          <Link to="/shop?brand=Jordan" className="arrow-glide-link">Shop all Jordan <ArrowRight size={19} /></Link>
-        </div>
-        <ProductGrid products={jordanSneakers} />
-      </Reveal>
-
-      {/* Authenticity Trust Standard */}
-      <Reveal as="section" className="auth-trust-banner">
-        <div className="auth-trust-header">
-          <div>
-            <span className="eyebrow">VERIFICATION PROMISE</span>
-            <h2>THE 4-POINT AUTHENTICITY STANDARD.</h2>
-          </div>
-          <p>Every sneaker, garment, and accessory that passes through Sole District undergoes rigorous physical evaluation before reaching your doorstep.</p>
-        </div>
-        <div className="auth-trust-grid">
-          <div className="auth-trust-card spotlight-surface" onPointerMove={handleSpotlightMove}>
-            <span className="card-step">01 / PHYSICAL AUDIT</span>
-            <h3>Stitching, Weave & Geometry</h3>
-            <p>Every seam, collar height, heavyweight fleece GSM, and silhouette curve is measured against verified production baselines.</p>
-          </div>
-          <div className="auth-trust-card spotlight-surface" onPointerMove={handleSpotlightMove}>
-            <span className="card-step">02 / OPTICAL & UV</span>
-            <h3>Materials, Labels & Blacklight</h3>
-            <p>Full UV examination and woven neck/wash label inspection to verify typography, ink density, and dye consistency.</p>
-          </div>
-          <div className="auth-trust-card spotlight-surface" onPointerMove={handleSpotlightMove}>
-            <span className="card-step">03 / DEADSTOCK AUDIT</span>
-            <h3>Packaging, Tags & Hardware</h3>
-            <p>Original retail boxes, dust bags, hangtags, YKK/custom zippers, barcode checks, and factory accessories.</p>
-          </div>
-          <div className="auth-trust-card spotlight-surface" onPointerMove={handleSpotlightMove}>
-            <span className="card-step">04 / DISPATCH SEAL</span>
-            <h3>Tamper-Evident Seal</h3>
-            <p>Dispatched with an individually numbered Sole District security tag and backed by our 100% authenticity guarantee.</p>
-          </div>
-        </div>
-      </Reveal>
-
-      {/* The Everyday Edit */}
-      <Reveal as="section" className="edit">
-        <div>
-          <span className="eyebrow">THE EVERYDAY EDIT</span>
-          <h2>Good pieces.<br />Great rotation.</h2>
-          <p>Considered layers, heavyweight hoodies, graphic tees, and familiar footwear classics. Discover the pieces that work harder in your wardrobe.</p>
-          <Button to="/shop?category=Clothing">Explore clothing <ArrowRight size={20} /></Button>
-        </div>
-        {clothingFeature && <Link to={'/product/' + clothingFeature.id} className="edit-feature-link"><img src={clothingFeature.image} alt={clothingFeature.brand + ' ' + clothingFeature.name} loading="lazy" /></Link>}
-      </Reveal>
-
-      <Reveal as="section" className="trust-strip">
-        <div><span>01</span><strong><AnimatedCount value={products.length} suffix="+" /> Verified Pieces</strong><p>Multi-point physical verification across <AnimatedCount value={derivedBrands.length} /> global labels in stock.</p></div>
-        <div><span>02</span><strong>Singapore Dispatch</strong><p>Local stock with same-day dispatch and tracked courier delivery across all 28 SG districts.</p></div>
-        <div><span>03</span><strong>Complimentary Delivery</strong><p>Complimentary tracked delivery on all orders over S$150.</p></div>
-      </Reveal>
-    </>
-  );
-}
+import { Reveal } from './motion';
 
 export function ShopPage() {
   const { products } = useShop();
@@ -354,19 +30,19 @@ export function ShopPage() {
   const [gridCols, setGridCols] = useState(() => readStored('sd-grid-cols', 3));
   const [extraBatchCount, setExtraBatchCount] = useState(0);
 
-  const query = params.get('q') || '';
+  const query = params.get('q')?.trim() || '';
   const category = params.get('category') || '';
   const subcategory = params.get('subcategory') || '';
   const brand = params.get('brand') || '';
   const silhouette = params.get('silhouette') || '';
   const size = params.get('size') || '';
-  const sort = params.get('sort') || 'new';
+  const sort = params.get('sort') || (params.get('new') === 'true' ? 'newest' : 'new');
   const stockOnly = params.get('stock') === 'true';
   const newOnly = params.get('new') === 'true';
   const saleOnly = params.get('sale') === 'true';
   const colour = params.get('colour') || '';
-  const maxPrice = Number(params.get('maxPrice')) || 0;
-  const requestedPage = Math.max(1, Number(params.get('page')) || 1);
+  const maxPrice = Math.max(0, Number(params.get('maxPrice')) || 0);
+  const requestedPage = Math.max(1, Math.floor(Number(params.get('page'))) || 1);
 
   // Reset extra loaded batches when primary filter parameters change
   useEffect(() => {
@@ -378,32 +54,19 @@ export function ShopPage() {
     saveStored('sd-grid-cols', cols);
   };
 
-  const change = (key, value) => {
-    const next = new URLSearchParams(params);
-    if (key !== 'page') next.delete('page');
-    if (key === 'category' && value !== category) {
-      next.delete('subcategory');
-      next.delete('silhouette');
-    }
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setParams(next);
-  };
+  const change = (key, value) => setParams(changeFilter(params, key, value), { replace: mobileFiltersOpen || key === 'maxPrice' });
+  const clearFilter = key => change(key, '');
 
-  const clearFilter = (key) => {
-    const next = new URLSearchParams(params);
-    next.delete(key);
-    next.delete('page');
-    setParams(next);
-  };
-
-  const derivedBrands = useMemo(() => getDerivedBrands(products), [products]);
+  const categoryProducts = useMemo(() => products.filter(p =>
+    (!category || category === p.category) && (!subcategory || subcategory === p.subcategory)
+  ), [products, category, subcategory]);
+  const derivedBrands = useMemo(() => getDerivedBrands(categoryProducts), [categoryProducts]);
   const derivedSubcategories = useMemo(
     () => getDerivedSubcategories(products, category),
     [products, category]
   );
   const allSilhouettes = useMemo(
-    () => getDerivedSilhouettes(products, brand).map((s) => s.name),
+    () => getDerivedSilhouettes(products.filter(p => p.category === 'Sneakers'), brand).map((s) => s.name),
     [products, brand]
   );
 
@@ -433,10 +96,7 @@ export function ShopPage() {
     if (silhouette && product.silhouette !== silhouette) return false;
     if (newOnly && !isNewIn(product)) return false;
     if (saleOnly && !isOnSale(product)) return false;
-    if (query) {
-      const hay = `${product.brand} ${product.name} ${product.color || ''} ${product.category || ''} ${product.subcategory || ''} ${product.silhouette || ''} ${(product.tags || []).join(' ')}`.toLowerCase();
-      if (!hay.includes(query.toLowerCase())) return false;
-    }
+    if (query && !matchesSearch(product, query)) return false;
     if (size && !product.variants.some((variant) => variant.size === size && variant.available > 0)) return false;
     if (stockOnly && !product.variants.some((variant) => variant.available > 0)) return false;
     if (colour && product.color !== colour) return false;
@@ -448,7 +108,7 @@ export function ShopPage() {
     found = [...found].sort((a, b) => a.price - b.price);
   } else if (sort === 'high') {
     found = [...found].sort((a, b) => b.price - a.price);
-  } else if (sort === 'newest' || (sort === 'new' && newOnly)) {
+  } else if (sort === 'newest') {
     found = [...found].sort((a, b) => {
       const dateA = a.addedAt || '';
       const dateB = b.addedAt || '';
@@ -488,8 +148,20 @@ export function ShopPage() {
     if (brand && category) return `${brand} ${category}`;
     if (brand) return brand;
     if (category) return category;
-    return 'All Sneakers, Streetwear & Goods';
+    return 'Shop all';
   }, [query, newOnly, saleOnly, subcategory, silhouette, brand, category]);
+
+  const sortControl = (
+    <label className="sort-label">
+      Sort by
+      <select value={sort} onChange={event => change('sort', event.target.value)}>
+        <option value="new">Featured</option>
+        <option value="newest">Newest arrivals</option>
+        <option value="low">Price: low to high</option>
+        <option value="high">Price: high to low</option>
+      </select>
+    </label>
+  );
 
   const renderFilterGroups = () => (
     <>
@@ -499,7 +171,7 @@ export function ShopPage() {
         <div className="filter-group-body filter-checks">
           <label className="checkbox">
             <input type="checkbox" checked={newOnly} onChange={(e) => change('new', e.target.checked ? 'true' : '')} />
-            <span>New In (Last 45 days)</span>
+            <span>New in</span>
           </label>
           <label className="checkbox">
             <input type="checkbox" checked={saleOnly} onChange={(e) => change('sale', e.target.checked ? 'true' : '')} />
@@ -571,7 +243,7 @@ export function ShopPage() {
             onClick={() => change('brand', '')}
           >
             <span>All Brands</span>
-            <span className="filter-item-count">{products.length}</span>
+            <span className="filter-item-count">{categoryProducts.length}</span>
           </button>
           {derivedBrands.map((b) => (
             <button
@@ -618,7 +290,7 @@ export function ShopPage() {
                 className={'price-tier-chip ' + (maxPrice === tier ? 'active' : '')}
                 onClick={() => change('maxPrice', maxPrice === tier ? '' : String(tier))}
               >
-                Under S${tier}
+                Up to S${tier}
               </button>
             ))}
           </div>
@@ -680,10 +352,10 @@ export function ShopPage() {
       <div className="page-heading">
         <div>
           <span className="eyebrow">
-            {newOnly ? 'FRESH ROTATION' : saleOnly ? 'LIMITED ARCHIVE MARKDOWNS' : 'AUTHENTIC ROTATION'}
+            {newOnly ? 'FRESH ROTATION' : saleOnly ? 'LIMITED ARCHIVE MARKDOWNS' : 'SOLE DISTRICT'}
           </span>
           <h1>{headingTitle}</h1>
-          <p>Hand-verified authentic footwear grails, heavyweight streetwear apparel, and everyday accessories.</p>
+
         </div>
         <span className="results-counter-badge">{found.length} {found.length === 1 ? 'piece' : 'pieces'}</span>
       </div>
@@ -694,7 +366,7 @@ export function ShopPage() {
           className={'brand-pill-btn ' + (!brand ? 'active' : '')}
           onClick={() => change('brand', '')}
         >
-          All Brands ({products.length})
+          All brands ({categoryProducts.length})
         </button>
         {derivedBrands.map((b) => (
           <button
@@ -717,7 +389,7 @@ export function ShopPage() {
           >
             All {category}
           </button>
-          {(category === 'Clothing' ? CLOTHING_SUBCATEGORIES : ACCESSORY_SUBCATEGORIES).map((sub) => (
+          {derivedSubcategories.map(({ name: sub }) => (
             <button
               key={sub}
               className={'silhouette-chip ' + (subcategory === sub ? 'active' : '')}
@@ -741,7 +413,7 @@ export function ShopPage() {
           >
             All Styles
           </button>
-          {CLOTHING_SUBCATEGORIES.slice(0, 3).map((sub) => (
+          {!category && derivedSubcategories.slice(0, 3).map(({ name: sub }) => (
             <button
               key={sub}
               className={'silhouette-chip ' + (subcategory === sub ? 'active' : '')}
@@ -803,7 +475,7 @@ export function ShopPage() {
           )}
           {maxPrice > 0 && (
             <button className="filter-chip-remove" onClick={() => clearFilter('maxPrice')}>
-              Under S${maxPrice} <X size={14} />
+              Up to S${maxPrice} <X size={14} />
             </button>
           )}
           {query && (
@@ -872,15 +544,7 @@ export function ShopPage() {
             ))}
           </div>
 
-          <label className="sort-label">
-            Sort by
-            <select value={sort} onChange={(event) => change('sort', event.target.value)}>
-              <option value="new">Featured & Grails</option>
-              <option value="newest">Newest Arrivals</option>
-              <option value="low">Price: Low to High</option>
-              <option value="high">Price: High to Low</option>
-            </select>
-          </label>
+          {sortControl}
         </div>
       </div>
 
@@ -908,7 +572,7 @@ export function ShopPage() {
               <div className="catalogue-footer">
                 <div className="catalogue-progress-wrap">
                   <span className="catalogue-progress-text">
-                    Showing <strong>{visibleProducts.length}</strong> of <strong>{found.length}</strong> pieces
+                    Showing <strong>{startIdx + 1}–{endIdx}</strong> of <strong>{found.length}</strong> pieces
                   </span>
                   <div className="catalogue-progress-bar">
                     <div className="catalogue-progress-fill" style={{ width: `${progressPct}%` }} />
@@ -934,11 +598,11 @@ export function ShopPage() {
                     >
                       Previous
                     </button>
-                    <span>Page {page} of {pages}</span>
+                    <span>{extraBatchCount ? `Pages ${page}–${page + extraBatchCount}` : `Page ${page}`} of {pages}</span>
                     <button
                       className="text-button"
-                      disabled={page === pages}
-                      onClick={() => change('page', String(page + 1))}
+                      disabled={endIdx === found.length}
+                      onClick={() => change('page', String(page + extraBatchCount + 1))}
                     >
                       Next
                     </button>
@@ -958,7 +622,7 @@ export function ShopPage() {
 
       {/* Off-Canvas Mobile Filter Drawer */}
       {mobileFiltersOpen && (
-        <div className="mobile-filter-backdrop" onClick={() => setMobileFiltersOpen(false)}>
+        <Modal className="overlay mobile-filter-backdrop" title="Filters and sort" onClose={() => setMobileFiltersOpen(false)}>
           <aside className="mobile-filter-drawer" aria-label="Mobile filters" onClick={(e) => e.stopPropagation()}>
             <div className="mobile-filter-header">
               <h2>Filter & Sort ({found.length})</h2>
@@ -967,6 +631,7 @@ export function ShopPage() {
               </button>
             </div>
             <div className="mobile-filter-body">
+              {sortControl}
               {renderFilterGroups()}
             </div>
             <div className="mobile-filter-footer">
@@ -986,14 +651,14 @@ export function ShopPage() {
               </button>
             </div>
           </aside>
-        </div>
+        </Modal>
       )}
     </div>
   );
 }
 
 export function ProductPage() {
-  const { products, add, wishlist, toggleWish } = useShop();
+  const { products, add, wishlist, toggleWish, store } = useShop();
   const { pathname } = useLocation();
   const product = products.find((item) => item.id === pathname.split('/').pop());
   const [selected, setSelected] = useState('');
@@ -1075,13 +740,15 @@ export function ProductPage() {
   if (!product) return <NotFound />;
 
   const sortedVariants = sortVariantsBySize(product.variants || []);
-  const selectedVariant = sortedVariants.find((variant) => variant.id === selected);
+  const chosen = sortedVariants.find(variant => variant.id === selected);
+  const selectedVariant = chosen || (sortedVariants.length === 1 && sortedVariants[0].available ? sortedVariants[0] : null);
+  const price = selectedVariant?.price ?? product.price;
   const images = product.images?.length ? product.images : [{ url: product.image, alt: product.brand + ' ' + product.name }];
   const currentImage = images[activeImage] || images[0];
   const isSneaker = product.category === 'Sneakers';
   const isClothing = product.category === 'Clothing';
-  const onSale = isOnSale(product);
-  const salePct = discountPercent(product);
+  const onSale = isOnSale({ ...product, price });
+  const salePct = discountPercent({ ...product, price });
   const newIn = isNewIn(product);
   const lowStock = isLowStock(product);
   const soldOut = isSoldOut(product);
@@ -1096,7 +763,7 @@ export function ProductPage() {
       return;
     }
     if (selectedVariant.available < 1) return;
-    add(product, selected);
+    add(product, selectedVariant.id);
   };
 
   return (
@@ -1144,7 +811,7 @@ export function ProductPage() {
             <Link to={'/shop?brand=' + encodeURIComponent(product.brand)} className="eyebrow pdp-brand-link">{product.brand}</Link>
             {newIn && <span className="product-badge badge-new">New In</span>}
             {onSale && <span className="product-badge badge-sale">Sale −{salePct}%</span>}
-            {product.badge && <span className="product-badge">{product.badge}</span>}
+
             {lowStock && !soldOut && <span className="product-badge badge-lowstock">Low Stock</span>}
             {soldOut && <span className="product-badge badge-soldout">Sold Out</span>}
           </div>
@@ -1156,11 +823,11 @@ export function ProductPage() {
           </p>
 
           <div className="pdp-price-block">
-            <span className={'price' + (onSale ? ' price-sale' : '')}>{money(product.price)}</span>
+            <span className={'price' + (onSale ? ' price-sale' : '')}>{money(price)}</span>
             {onSale && (
               <>
                 <del className="pdp-retail-price">{money(product.retailPrice)}</del>
-                <span className="pdp-save-pill">Save {money(product.retailPrice - product.price)} ({salePct}%)</span>
+                <span className="pdp-save-pill">Save {money(product.retailPrice - price)} ({salePct}%)</span>
               </>
             )}
           </div>
@@ -1175,31 +842,7 @@ export function ProductPage() {
 
           <p className="description">{product.description}</p>
 
-          {/* Authenticity Box for all categories (Sneakers, Clothing, Accessories) */}
-          <div className="authenticity-box">
-            <div className="authenticity-box-header">
-              <ShieldCheck size={20} weight="fill" color="#566e00" />
-              <strong>100% Authentic Guaranteed</strong>
-              <span>{isSneaker ? 'Verified Deadstock' : 'Verified Brand New'}</span>
-            </div>
-            <ul>
-              {isSneaker ? (
-                <>
-                  <li>✓ Multi-point physical verification by sneaker specialists</li>
-                  <li>✓ Brand new in original packaging with verified security tag</li>
-                  <li>✓ Dispatched locally from Singapore with tracked delivery</li>
-                </>
-              ) : (
-                <>
-                  <li>✓ Multi-point garment fabric weight, weave, wash tag & hardware inspection</li>
-                  <li>✓ Brand new with original retail tags & tamper-evident District seal</li>
-                  <li>✓ Dispatched locally from Singapore with tracked courier delivery</li>
-                </>
-              )}
-            </ul>
-          </div>
-
-          <div className="colour-row"><span>Colourway</span><span>{product.color.split(' / ')[0]}</span></div>
+          {(store.preview || !product.sellable) && <p className="preview-note">Preview item · Try a size and review it in your bag. No purchase required.</p>}
 
           <div className="size-heading">
             <strong>Select size {isSneaker ? '(UK)' : ''}</strong>
@@ -1222,10 +865,10 @@ export function ProductPage() {
               return (
                 <button
                   key={variant.id}
-                  className={selected === variant.id ? 'selected' : ''}
+                  className={selectedVariant?.id === variant.id ? 'selected' : ''}
                   disabled={variant.available < 1}
-                  aria-pressed={selected === variant.id}
-                  aria-label={`${labelPrefix}${variant.size}${variant.available < 1 ? ' — sold out' : ''}`}
+                  aria-pressed={selectedVariant?.id === variant.id}
+                  aria-label={`${labelPrefix}${variant.size}${variant.colour ? ' ' + variant.colour : ''}${variant.available < 1 ? ' — sold out' : ''}`}
                   onClick={() => {
                     setSelected(variant.id);
                     setSizeError(false);
@@ -1271,7 +914,7 @@ export function ProductPage() {
           </div>
 
           <div className="delivery-perks">
-            <span><Truck size={21} />Tracked SG delivery (Free over S$150)</span>
+            <span><Truck size={21} />SG delivery free from S$150</span>
             <span><Package size={21} />Easy return requests</span>
           </div>
 
@@ -1285,7 +928,7 @@ export function ProductPage() {
           </details>
           <details>
             <summary>Sourcing & verification <CaretDown size={16} /></summary>
-            <p>{product.illustrative && !product.sellable ? 'This is an illustrative preview. Supplier evidence and physical product checks have not been recorded, so this item cannot be purchased.' : 'Sourcing information and authentic product checks are verified for this product.'}</p>
+            <p>{product.sourcing_status === 'verified' && !product.illustrative ? 'Supplier records are marked as verified.' : 'This catalogue entry has no verified sourcing information.'}</p>
           </details>
           <button className="underlined sizing-help" onClick={() => setGuideOpen(true)}>Need help with sizing?</button>
         </div>
@@ -1441,22 +1084,22 @@ export function ProductPage() {
         <div className="sticky-info">
           <span className="sticky-brand">{product.brand}</span>
           <span className="sticky-name">{product.name}</span>
-          <span className="sticky-price">{money(product.price)}</span>
+          <span className="sticky-price">{money(price)}</span>
         </div>
         <div className="sticky-controls">
           <select
             className="sticky-size-select"
-            value={selected}
+            value={selectedVariant?.id || ''}
             onChange={(e) => {
               setSelected(e.target.value);
               setSizeError(false);
             }}
             aria-label="Select size"
           >
-            <option value="">{selectedVariant ? `${selectedVariant.size_system === 'UK' ? 'UK ' : ''}${selectedVariant.size}` : 'Size'}</option>
+            <option value="">Size</option>
             {sortedVariants.map((v) => (
               <option key={v.id} value={v.id} disabled={v.available < 1}>
-                {v.size_system === 'UK' ? 'UK ' : ''}{v.size} {v.available < 1 ? '(Sold out)' : ''}
+                {v.size_system === 'UK' ? 'UK ' : ''}{v.size}{v.colour && sortedVariants.some(other => other.size === v.size && other.id !== v.id) && ' · ' + v.colour} {v.available < 1 ? '(Sold out)' : ''}
               </option>
             ))}
           </select>
@@ -1475,7 +1118,9 @@ export function ProductPage() {
 }
 
 export function Checkout() {
-  const { lines, subtotal, store } = useShop();
+  const { lines, missing, subtotal, store } = useShop();
+  const unavailable = missing.length > 0 || lines.length > 20 || lines.some(l => l.quantity > l.variant.available);
+  const preview = !store.checkout_ready || lines.some(l => !l.product.sellable || l.variant.sellable === false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [cancelled, setCancelled] = useState(false);
@@ -1572,7 +1217,7 @@ export function Checkout() {
   };
 
   const pay = async () => {
-    if (paying.current || !lines.length) return;
+    if (paying.current || !lines.length || preview || unavailable) return;
     setError('');
 
     const isSaved = savedAddresses.length > 0 && !useNewAddress;
@@ -1634,14 +1279,17 @@ export function Checkout() {
     }
   };
 
+  if (!lines.length && missing.length) return <div className="section empty"><MissingItems /></div>;
   if (!lines.length) return <div className="section empty checkout-empty"><h1>Your bag is empty.</h1><p>Choose a piece before reviewing checkout.</p><Button to="/shop">Explore the collection</Button></div>;
   return (
     <div className="section checkout-page">
       <Link className="back-link" to="/shop"><ArrowLeft size={18} />Continue shopping</Link>
       <div className="page-heading">
         <div><span className="eyebrow">YOUR NEXT ROTATION</span><h1>Checkout</h1></div>
-        <span className="secure-label"><LockSimple size={18} />Secure payment</span>
+        <span className="secure-label"><LockSimple size={18} />{preview ? 'Preview only' : 'Secure payment'}</span>
       </div>
+      {preview && <p className="notice notice-soft">Checkout preview · Use sample details only. This bag cannot be purchased.</p>}
+      <MissingItems />
       {cancelled && <div className="notice notice-soft"><Check size={18} />Checkout was cancelled. Your bag is still here.</div>}
       
       <div className="checkout-layout">
@@ -1792,6 +1440,7 @@ export function Checkout() {
                   <Tag size={16} className="promo-icon" />
                   <input
                     type="text"
+                    aria-label="Promo code"
                     placeholder="Promo code (e.g. DISTRICT10)"
                     value={promoInput}
                     onChange={(e) => setPromoInput(e.target.value)}
@@ -1810,17 +1459,17 @@ export function Checkout() {
             ) : (
               <div className="promo-active-badge">
                 <Tag size={16} weight="fill" />
-                <span>Promo code <strong>{appliedPromo}</strong> applied</span>
+                <span>Promo code <strong>{appliedPromo}</strong> {promoDiscount ? 'applied' : 'requires at least S$100'}</span>
                 <button type="button" onClick={handleRemovePromo} className="text-button remove-btn">Remove</button>
               </div>
             )}
           </fieldset>
 
           <p className="summary-footnote">All amounts in SGD. Your discount is included in the secure payment total.</p>
-          {!store.checkout_ready && <div className="checkout-notice">Preview only. Payments are disabled until Stripe is configured and the catalogue is verified.</div>}
+          {unavailable && <div className="checkout-notice">Review the items in your bag before continuing.</div>}
           {error && <p className="form-error" role="alert">{error}</p>}
-          <Button disabled={busy || !store.checkout_ready || lines.some((line) => line.product.sellable === false)} onClick={pay}>
-            {busy ? 'Opening secure checkout…' : 'Continue to secure payment'} <ArrowRight size={20} />
+          <Button disabled={busy || preview || unavailable || (appliedPromo === 'SOLE20' && subtotal < 10000)} onClick={pay}>
+            {busy ? 'Opening secure checkout…' : preview ? 'Payments disabled' : 'Continue to secure payment'} <ArrowRight size={20} />
           </Button>
           <span className="payment-note"><LockSimple size={15} />Payment details stay on Stripe.</span>
           <Link className="underlined" to="/help/returns">Delivery & returns</Link>

@@ -75,24 +75,6 @@ export const validCart = (raw) =>
         .slice(0, 30)
     : [];
 
-export function cartLines(cart, products) {
-  return cart.flatMap((item) => {
-    const product = products.find((candidate) =>
-      candidate.variants.some((variant) =>
-        variant.id === item.variantId ||
-        variant.legacy_id === item.variantId ||
-        (variant.sku && item.variantId === 'sku:' + variant.sku)
-      ),
-    );
-    const variant = product?.variants.find((candidate) =>
-      candidate.id === item.variantId ||
-      candidate.legacy_id === item.variantId ||
-      (candidate.sku && item.variantId === 'sku:' + candidate.sku)
-    );
-    return product && variant ? [{ ...item, product, variant }] : [];
-  });
-}
-
 let csrfValue = '';
 let csrfRequest;
 
@@ -145,8 +127,25 @@ export async function api(path, options = {}) {
   return data;
 }
 
+export function readConsent() {
+  try {
+    const choice = localStorage.getItem('sd-analytics-consent');
+    return ['accepted', 'rejected'].includes(choice) ? choice : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function trackEvent(eventType, fields = {}) {
-  if (localStorage.getItem('sd-analytics-consent') !== 'accepted') return;
+  try {
+    await sendEvent(eventType, fields);
+  } catch {
+    // Storage and analytics may both be blocked by browser privacy settings.
+  }
+}
+
+async function sendEvent(eventType, fields) {
+  if (readConsent() !== 'accepted') return;
   const sessionId = sessionStorage.getItem('sd-analytics-session') || crypto.randomUUID();
   sessionStorage.setItem('sd-analytics-session', sessionId);
   let campaign = {};
