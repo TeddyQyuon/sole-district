@@ -7,13 +7,8 @@ export function isNewIn(product) {
   if (!product.addedAt) return false;
   const addedMs = Date.parse(product.addedAt);
   if (Number.isNaN(addedMs)) return false;
-  const nowMs = Date.now();
-  // Support both live wall clock and the catalog anchor date (2026-11-03)
-  const anchorMs = Math.abs(nowMs - addedMs) <= 60 * 86400000
-    ? nowMs
-    : Date.parse('2026-11-03T23:59:59Z');
-  const diffDays = (anchorMs - addedMs) / 86400000;
-  return diffDays >= -7 && diffDays <= 45;
+  const age = (product.collectionDate || Date.now()) - addedMs;
+  return age >= 0 && age <= 45 * 86400000;
 }
 
 export function isOnSale(product) {

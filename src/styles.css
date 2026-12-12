@@ -74,8 +74,6 @@ img { display: block; max-width: 100%; }
 .wish { position: absolute; top: 11px; right: 11px; z-index: 4; width: 37px; height: 37px; border-radius: 50%; background: #f8f7f4e8; backdrop-filter: blur(4px); }
 .product-card-tags { position: absolute; bottom: 10px; left: 10px; z-index: 3; display: flex; gap: 6px; align-items: center; pointer-events: none; }
 .product-badge { padding: 4px 8px; background: var(--lime); font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); border-radius: 2px; }
-.auth-pill { padding: 4px 8px; background: #171715; color: #fff; font-size: 9px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; border-radius: 2px; display: inline-flex; align-items: center; gap: 4px; }
-.auth-pill::before { content: "✓"; font-weight: 800; color: var(--lime); }
 .product-copy { display: block; padding-top: 12px; text-decoration: none; }
 .brand-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
 .brand-line > strong { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #76756e; font-weight: 700; }

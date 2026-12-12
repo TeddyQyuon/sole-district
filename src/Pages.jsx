@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, CaretDown, Check, CheckCircle,
-  Heart, LockSimple, MapPin, Package, Plus, ShieldCheck,
+  Heart, LockSimple, MapPin, Package, Plus,
   SlidersHorizontal, Tag, Truck, X,
 } from '@phosphor-icons/react';
 import { Button, Dialog, LineItem, MissingItems, Modal, ProductGrid, useShop } from './App';
 import { GuestAccess } from './Account';
 import { PublishedPolicy } from './StoreInformation';
 import { AddressAutocomplete } from './components/AddressAutocomplete';
-import { checkoutFingerprint, clearCheckoutAttempt, clearCheckoutDraft, getCheckoutKey, readCheckoutDraft, saveCheckoutDraft } from './checkoutState';
+import { consumePaidCheckout, orderHeading, checkoutFingerprint, clearCheckoutAttempt, clearCheckoutDraft, getCheckoutKey, readCheckoutDraft, saveCheckoutDraft } from './checkoutState';
 import {
   getPostalSectorInfo, lookupSingaporeAddress, validateSingaporeAddress,
 } from './utils/singaporeAddress';
@@ -17,7 +17,7 @@ import {
   api, getCsrf, money, readStored, saveStored, shipping, sortVariantsBySize, trackEvent,
 } from './shop';
 import {
-  changeFilter, discountPercent, matchesSearch,
+  cartKeyFor, changeFilter, discountPercent, matchesSearch,
   getDerivedBrands, getDerivedSilhouettes, getDerivedSubcategories, isLowStock, isNewIn, isOnSale, isSoldOut,
 } from './catalogHelpers';
 import { Reveal } from './motion';
@@ -355,7 +355,6 @@ export function ShopPage() {
             {newOnly ? 'FRESH ROTATION' : saleOnly ? 'LIMITED ARCHIVE MARKDOWNS' : 'SOLE DISTRICT'}
           </span>
           <h1>{headingTitle}</h1>
-
         </div>
         <span className="results-counter-badge">{found.length} {found.length === 1 ? 'piece' : 'pieces'}</span>
       </div>
@@ -740,7 +739,7 @@ export function ProductPage() {
   if (!product) return <NotFound />;
 
   const sortedVariants = sortVariantsBySize(product.variants || []);
-  const chosen = sortedVariants.find(variant => variant.id === selected);
+  const chosen = sortedVariants.find(variant => variant.id === selected || variant.legacy_id === selected && cartKeyFor(product, variant) === selected);
   const selectedVariant = chosen || (sortedVariants.length === 1 && sortedVariants[0].available ? sortedVariants[0] : null);
   const price = selectedVariant?.price ?? product.price;
   const images = product.images?.length ? product.images : [{ url: product.image, alt: product.brand + ' ' + product.name }];
@@ -842,7 +841,7 @@ export function ProductPage() {
 
           <p className="description">{product.description}</p>
 
-          {(store.preview || !product.sellable) && <p className="preview-note">Preview item · Try a size and review it in your bag. No purchase required.</p>}
+          {(store.preview || !product.sellable) && <p className="preview-note">Preview item · Try a size and review it in your bag. Payments are disabled for this item.</p>}
 
           <div className="size-heading">
             <strong>Select size {isSneaker ? '(UK)' : ''}</strong>
@@ -1367,7 +1366,7 @@ export function Checkout() {
               <Truck size={22} weight="duotone" />
               <div>
                 <strong>Singapore delivery</strong>
-                <p>Tracked courier · 2–4 business days</p>
+                <p>S$8 or free from S$150 before discounts</p>
               </div>
             </div>
           </div>
@@ -1385,7 +1384,7 @@ export function Checkout() {
           </div>
 
           {/* Payment info */}
-          <div className="payment-options">
+          {!preview && <div className="payment-options">
             <span className="eyebrow">PAY SECURELY WITH STRIPE</span>
             <h2>Choose at checkout</h2>
             <p>Choose your payment method on the secure payment page.</p>
@@ -1396,7 +1395,7 @@ export function Checkout() {
               <div className="payment-brand"><div className="payment-brand-art"><img src="/assets/payment-brands/google-pay.svg" alt="Google Pay" /></div><span>Express wallet</span></div>
             </div>
             <small>Available methods depend on your device and payment eligibility. Select PayNow on the payment page to generate your order’s QR code.</small>
-          </div>
+          </div>}
         </section>
 
         <aside className="order-summary">
@@ -1465,13 +1464,13 @@ export function Checkout() {
             )}
           </fieldset>
 
-          <p className="summary-footnote">All amounts in SGD. Your discount is included in the secure payment total.</p>
+          <p className="summary-footnote">All amounts in SGD. Delivery is calculated before discounts.</p>
           {unavailable && <div className="checkout-notice">Review the items in your bag before continuing.</div>}
           {error && <p className="form-error" role="alert">{error}</p>}
           <Button disabled={busy || preview || unavailable || (appliedPromo === 'SOLE20' && subtotal < 10000)} onClick={pay}>
             {busy ? 'Opening secure checkout…' : preview ? 'Payments disabled' : 'Continue to secure payment'} <ArrowRight size={20} />
           </Button>
-          <span className="payment-note"><LockSimple size={15} />Payment details stay on Stripe.</span>
+          {!preview && <span className="payment-note"><LockSimple size={15} />Payment details stay on Stripe.</span>}
           <Link className="underlined" to="/help/returns">Delivery & returns</Link>
         </aside>
       </div>
@@ -1485,21 +1484,21 @@ export function Complete() {
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
   const sessionId = params.get('session_id');
-  const cleared = useRef(false);
   useEffect(() => {
     let alive = true;
     let timer;
+    setOrder(null);
+    setError('');
     async function load() {
       try {
         const data = await api('orders/by-session/?session_id=' + encodeURIComponent(sessionId || ''));
         if (!alive) return;
         setOrder(data);
-        if (data.payment_status === 'paid' && !cleared.current) {
-          cleared.current = true;
+        if (consumePaidCheckout(data)) {
           const purchased = new Map(data.items.map((item) => [item.variant_id, item.quantity]));
           setCart((items) => items.map((item) => ({ ...item, quantity: item.quantity - (purchased.get(item.variantId) || 0) })).filter((item) => item.quantity > 0));
           clearCheckoutDraft();
-        } else if (['pending', 'payment_pending'].includes(data.status)) {
+        } else if (data.payment_status !== 'paid' && ['pending', 'payment_pending'].includes(data.status)) {
           timer = window.setTimeout(load, 4000);
         }
       } catch (reason) {
@@ -1512,51 +1511,36 @@ export function Complete() {
   }, [sessionId, setCart]);
 
   const paid = order?.payment_status === 'paid';
-  const pending = order && ['pending', 'payment_pending'].includes(order.status);
+  const pending = !paid && order && ['pending', 'payment_pending'].includes(order.status);
   const shippingAddr = order?.shipping_address || {};
 
   return (
     <div className="section complete-page">
       <span className="eyebrow">SOLE DISTRICT</span>
-      <h1>{paid ? 'Your order is confirmed.' : order?.status === 'expired' || order?.status === 'payment_failed' ? 'Payment was not completed.' : error ? 'Order unavailable.' : 'Checking your payment.'}</h1>
-      <p>{paid ? 'Thank you. Your order has been placed and is being prepared for Singapore courier dispatch.' : pending ? 'Stripe is confirming your payment. This page will update when the verified payment event arrives.' : 'The store checks payment status with its server. A redirect by itself does not confirm a purchase.'}</p>
+      <h1>{error ? 'Order unavailable.' : orderHeading(order)}</h1>
+      {pending && <p>Waiting for payment confirmation. This page will update automatically.</p>}
       {error && <p role="alert" className="form-error">{error}</p>}
-      
-      {/* 4-Stage Post-Purchase Order Timeline */}
-      {paid && (
-        <div className="order-stepper-container">
-          <h2>Order fulfillment status</h2>
+      {paid && ['paid', 'fulfilling', 'shipped', 'completed'].includes(order.status) && (
+        <section className="order-stepper-container">
+          <h2>Order progress</h2>
           <div className="order-stepper">
-            <div className="step-node completed">
-              <div className="node-icon"><CheckCircle size={22} weight="fill" /></div>
-              <div className="node-info">
-                <strong>Order Confirmed</strong>
-                <span>Payment verified via Stripe</span>
-              </div>
-            </div>
-            <div className="step-node active">
-              <div className="node-icon"><ShieldCheck size={22} weight="duotone" /></div>
-              <div className="node-info">
-                <strong>Authentication Check</strong>
-                <span>District tag & condition inspection</span>
-              </div>
-            </div>
-            <div className="step-node">
-              <div className="node-icon"><Package size={22} /></div>
-              <div className="node-info">
-                <strong>Custom Packaging</strong>
-                <span>Double-boxed & sealed</span>
-              </div>
-            </div>
-            <div className="step-node">
-              <div className="node-icon"><Truck size={22} /></div>
-              <div className="node-info">
-                <strong>Courier Dispatch</strong>
-                <span>Estimated 2–4 business days</span>
-              </div>
-            </div>
+            {[
+              ['paid', 'Payment received', CheckCircle],
+              ['fulfilling', 'Preparing', Package],
+              ['shipped', 'Shipped', Truck],
+              ['completed', 'Completed', Check],
+            ].map(([status, label, Icon], i) => {
+              const stage = ['paid', 'fulfilling', 'shipped', 'completed'].indexOf(order.status);
+              return (
+                <div key={status} className={'step-node' + (stage === i ? ' active' : stage > i ? ' completed' : '')}
+                  aria-current={stage === i ? 'step' : undefined}>
+                  <div className="node-icon"><Icon size={22} /></div>
+                  <div className="node-info"><strong>{label}</strong></div>
+                </div>
+              );
+            })}
           </div>
-        </div>
+        </section>
       )}
 
       {/* Confirmed Delivery Destination Card */}
@@ -1574,7 +1558,7 @@ export function Complete() {
           </div>
           <div className="destination-footer">
             <Truck size={18} />
-            <span>Express Courier Tracked Delivery · Estimated 2–4 Business Days</span>
+            <span>{order.tracking_number ? [order.carrier, order.tracking_number].filter(Boolean).join(' · ') : 'Singapore delivery'}</span>
           </div>
         </div>
       )}
@@ -1583,7 +1567,7 @@ export function Complete() {
         <div className="receipt">
           <div>
             <strong>Order {order.reference}</strong>
-            <span className="status-pill">{order.status.replace('_', ' ')}</span>
+            <span className="status-pill">{order.status.replaceAll('_', ' ')}</span>
           </div>
           <strong>{money(order.total)}</strong>
           {order.promo_code && (
@@ -1656,7 +1640,7 @@ export function Orders() {
       {loading ? <p role="status">Loading your orders…</p> : error ? <p className="form-error" role="alert">{error}</p> : orders.length ? (
         <div className="order-list">{orders.map((order) => (
           <article className="order-card" key={order.id}>
-            <div className="order-card-heading"><span><strong>{order.reference}</strong><small>{new Date(order.created).toLocaleDateString('en-SG')}</small></span><span className="status-pill">{order.status.replace('_', ' ')}</span><strong>{money(order.total)}</strong></div>
+            <div className="order-card-heading"><span><strong>{order.reference}</strong><small>{new Date(order.created).toLocaleDateString('en-SG')}</small></span><span className="status-pill">{order.status.replaceAll('_', ' ')}</span><strong>{money(order.total)}</strong></div>
             {order.items.map((item) => <div className="order-line" key={item.line_id}><span>{item.name} · {item.size} × {item.quantity}</span><span>{money(item.unit_price * item.quantity)}</span>{order.payment_status === 'paid' && <ReturnForm order={order} item={item} onSubmitted={load} />}</div>)}
             {order.timeline?.length > 0 && <ol className="order-timeline">{order.timeline.map((update, index) => <li key={index}>{update.message} <small>{new Date(update.created).toLocaleString('en-SG', { timeZone: 'Asia/Singapore' })}</small></li>)}</ol>}{order.returns?.map((row) => <p key={row.id} className="muted">Return #{row.id}: {row.status} · {row.quantity} unit(s)</p>)}{order.tracking_number && <p className="muted">Tracking: {order.carrier} · {order.tracking_number}</p>}
           </article>

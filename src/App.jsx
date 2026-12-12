@@ -37,7 +37,7 @@ function ScrollTop() {
   const { pathname, search } = useLocation();
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
-    const title = document.querySelector('#main h1')?.innerText.replace(/\s+/g, ' ');
+    const title = document.querySelector('#main h1')?.innerText?.replace(/\s+/g, ' ');
     document.title = pathname === '/' ? 'SOLE DISTRICT — Sneakers & Streetwear' : [title, 'SOLE DISTRICT'].filter(Boolean).join(' · ');
   }, [pathname, search]);
   return null;
@@ -60,10 +60,11 @@ function Provider({ children }) {
       if (!active) return;
       if (Array.isArray(data.products) && data.products.length > 0) {
         const samples = new Map(initialProducts.map(p => [p.id, p]));
+        const order = new Map(initialProducts.map((p, index) => [p.id, index]));
         const mergedList = data.products.map(product => ({
           ...samples.get(product.id), ...product,
           images: product.images?.length ? product.images : samples.get(product.id)?.images,
-        }));
+        })).sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1));
         setProducts(mergedList);
         setCart(items => {
           const { lines, missing } = resolveCart(items, mergedList);
@@ -71,7 +72,7 @@ function Provider({ children }) {
         });
       }
       if (data.store && Array.isArray(data.products)) {
-        if (!data.products.length && data.store.checkout_ready) setProducts([]);
+        if (!data.products.length) setProducts([]);
         setStore(data.store);
       }
     }).catch(() => {});
@@ -150,7 +151,6 @@ function Header() {
   const [wishBump, setWishBump] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const headerRef = useRef(null);
   const searchInputRef = useRef(null);
   const closeTimerRef = useRef(null);
   const prevCountRef = useRef(count);
@@ -298,7 +298,7 @@ function Header() {
   };
 
   return (
-    <div className={'site-header-wrapper' + (isScrolled ? ' is-scrolled' : '')} ref={headerRef}>
+    <div className={'site-header-wrapper' + (isScrolled ? ' is-scrolled' : '')}>
       <header className="header" onMouseLeave={handleMegaLeave}
         onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMegaSection(null); }}>
         <button
@@ -521,7 +521,7 @@ function Header() {
               <div className={'mega-col ' + (megaSection === 'Brands' ? 'mega-col-active' : '')}>
                 <div className="mega-col-header">
                   <Link to="/brands" className="mega-col-title">Brands ({derivedBrands.length})</Link>
-                  <Link to="/brands" className="mega-view-all">A–Z Index →</Link>
+                  <Link to="/brands" className="mega-view-all">All brands →</Link>
                 </div>
                 <span className="mega-eyebrow">Most Stocked Labels</span>
                 <ul className="mega-list mega-brand-grid">
@@ -741,7 +741,7 @@ function Header() {
                 role="combobox"
                 aria-autocomplete="list"
                 aria-expanded={predictiveResults.products.length > 0}
-                aria-controls="suggestions"
+                aria-controls={predictiveResults.products.length ? 'suggestions' : undefined}
                 aria-activedescendant={predictiveResults.products[activeIndex] ? 'suggestion-' + activeIndex : undefined}
                 autoFocus
                 aria-label="Search the collection"
@@ -1050,7 +1050,12 @@ export function Modal({ children, title, onClose, className }) {
   }, []);
   return (
     <dialog ref={ref} aria-label={title} className={className} onCancel={onClose}
-      onClick={event => { if (event.target === ref.current) onClose(); }}>
+      onClick={event => {
+        if (event.target !== ref.current) return;
+        const rect = ref.current.getBoundingClientRect();
+        if (className.includes('overlay') || event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) onClose();
+      }}>
       {children}
     </dialog>
   );

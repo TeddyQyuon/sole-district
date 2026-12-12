@@ -47,3 +47,22 @@ test('empty and exhausted size lists both indicate sold out', () => {
   assert.ok(isSoldOut({ variants: [{ available: 0 }] }));
   assert.ok(!isSoldOut({ variants: [red] }));
 });
+
+import { consumePaidCheckout, orderHeading } from '../src/checkoutState.js';
+
+test('only the matching paid checkout can clear a cart, once', () => {
+  const session = new Map([['sd-last-order-reference', 'SD123']]);
+  const storage = { getItem: key => session.get(key), removeItem: key => session.delete(key) };
+  const paid = { reference: 'SD123', payment_status: 'paid' };
+  assert.equal(consumePaidCheckout({ ...paid, payment_status: 'pending' }, storage), false);
+  assert.equal(consumePaidCheckout({ ...paid, reference: 'OTHER' }, storage), false);
+  assert.equal(consumePaidCheckout(paid, storage), true);
+  assert.equal(consumePaidCheckout(paid, storage), false);
+});
+
+test('order headings reflect verified payment and fulfilment state', () => {
+  assert.match(orderHeading({ status: 'shipped', payment_status: 'paid' }), /shipped/);
+  assert.match(orderHeading({ status: 'cancelled' }), /cancelled/);
+  assert.match(orderHeading({ status: 'refunded' }), /refunded/);
+  assert.match(orderHeading({ status: 'paid', payment_status: 'pending' }), /Checking/);
+});

@@ -23,9 +23,11 @@ const campaigns = [
   },
 ];
 
-function Campaign() {
+function Campaign({ hasArrivals }) {
   const [index, setIndex] = useState(0);
-  const slide = campaigns[index];
+  const slide = index === 0 && !hasArrivals
+    ? { ...campaigns[0], primary: 'Shop all', to: '/shop', secondary: 'Brands', more: '/brands' }
+    : campaigns[index];
   const move = (step) => setIndex(current => (current + step + campaigns.length) % campaigns.length);
   return (
     <section className={'campaign ' + (index ? 'studio-shot' : 'street-shot')} aria-label="District edits" aria-roledescription="carousel">
@@ -67,7 +69,7 @@ export function Home() {
   if (department !== 'All') target.set('category', department);
   return (
     <>
-      <Campaign />
+      <Campaign hasArrivals={arrivals.length > 0} />
       <section className="section arrivals">
         <div className="collection-heading">
           <h2>{arrivals.length ? 'New in' : 'The collection'}</h2>
@@ -78,7 +80,8 @@ export function Home() {
           </div>
           <Link to={'/shop?' + target}>View all <ArrowRight size={18} /></Link>
         </div>
-        <ProductGrid products={active.slice(0, 8)} />
+        {active.length ? <ProductGrid products={active.slice(0, 8)} /> :
+          <p role="status">The collection is currently empty. Check back soon.</p>}
       </section>
       <section className="section departments" aria-label="Shop by category">
         {departments.map(([name, image]) => (

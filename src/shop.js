@@ -20,7 +20,11 @@ export function sortVariantsBySize(variants) {
   });
 }
 
+// In the portfolio catalogue, arrivals are relative to its latest collection.
+const collectionDate = Math.max(...seed.map(p => Date.parse(p.addedAt) || 0));
+
 export const initialProducts = seed.map((product) => ({
+  collectionDate,
   ...product,
   illustrative: true,
   sellable: false,
@@ -36,12 +40,13 @@ export const initialProducts = seed.map((product) => ({
   }))),
 }));
 
-export const money = (cents) =>
-  new Intl.NumberFormat('en-SG', {
-    style: 'currency',
-    currency: 'SGD',
-    minimumFractionDigits: cents % 100 ? 2 : 0,
-  }).format(cents / 100).replace('SGD', 'S$');
+const dollars = new Intl.NumberFormat('en-SG', { maximumFractionDigits: 0 });
+const fractionalDollars = new Intl.NumberFormat('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function money(cents) {
+  const format = cents % 100 ? fractionalDollars : dollars;
+  return (cents < 0 ? '−' : '') + 'S$' + format.format(Math.abs(cents) / 100);
+}
 
 export const shipping = (subtotal) => (subtotal >= 15000 ? 0 : 800);
 

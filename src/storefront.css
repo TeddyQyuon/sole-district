@@ -171,7 +171,7 @@ html:has(dialog[open]) { overflow: hidden; }
 .product-card .product-image { border: 0; border-radius: 0; }
 .product-image > a, .quick-summary, .main-product-photo, .thumbs button { background: var(--studio); }
 .product-image > a { aspect-ratio: 1; }
-.product-image img { padding: 11% 6%; mix-blend-mode: multiply; }
+.product-image > a img { padding: 11% 6%; mix-blend-mode: multiply; }
 .product-image .wish, .quick-add-toggle {
   padding: 0;
   display: grid;
@@ -195,7 +195,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .product-copy .silhouette-tag, .product-copy .size-count-hint { display: none; }
   .product-copy .shoe-name, .product-copy .shoe-price { font-size: 13px; }
   .product-image > a { aspect-ratio: .8; }
-  .product-image img { padding-block: 22%; }
+  .product-image > a img { padding-block: 22%; }
   .product-image .wish, .quick-add-toggle { right: 5px; width: 38px; height: 38px; }
   .quick-add-toggle { bottom: 5px; }
   .product-card-tags { top: 10px; left: 7px; }
@@ -218,7 +218,7 @@ html:has(dialog[open]) { overflow: hidden; }
 .thumbs button { flex-shrink: 0; }
 .quick-summary { display: flex; align-items: center; gap: 16px; font-size: 14px; padding: 14px; }
 .quick-summary p { margin: 6px 0; }
-.quick-summary img { width: 30%; mix-blend-mode: multiply; }
+.quick-summary img { width: 30%; height: auto; padding: 0; mix-blend-mode: multiply; }
 .bag-dialog[open] { display: flex; flex-direction: column; max-width: 100vw; }
 .bag-dialog > * { flex-shrink: 0; }
 .bag-dialog .bag-items { flex: 1 1 auto; min-height: 130px; max-height: none; }
