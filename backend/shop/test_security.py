@@ -181,6 +181,8 @@ class SecurityTests(TestCase):
         StorePolicy.objects.create(slug='delivery', title='Draft', body='Draft text', published=False)
         self.assertEqual(self.client.get('/api/policies/').json()['policies'], [])
         StorePolicy.objects.update(published=True, approved_at=timezone.now())
+        self.assertEqual(self.client.get('/api/policies/').json()['policies'], [])
+        StorePolicy.objects.update(approved_by=User.objects.create_user(username='reviewer'))
         self.assertEqual(self.client.get('/api/policies/').json()['policies'][0]['title'], 'Draft')
 
     def test_inventory_rejects_boolean_quantity_and_negative_cost(self):

@@ -15,7 +15,7 @@ from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, IntegrityError, connection, transaction
-from django.db.models import Count, F, Max, Q, Sum
+from django.db.models import Count, F, Max, Prefetch, Q, Sum
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.utils import timezone
@@ -88,7 +88,7 @@ def _stripe_ready():
         and settings.DATABASES["default"]["ENGINE"].endswith("postgresql")
         and settings.EMAIL_HOST and "example.invalid" not in settings.DEFAULT_FROM_EMAIL
         and StorePolicy.objects.filter(slug__in=["delivery", "returns", "privacy", "terms", "store"],
-            published=True, approved_at__isnull=False).count() == 5):
+            published=True, approved_at__isnull=False, approved_by__isnull=False).count() == 5):
         return False
     return True
 
@@ -96,12 +96,12 @@ def _stripe_ready():
 def _store_state():
     key = settings.STRIPE_SECRET_KEY
     mode = "live" if key.startswith("sk_live_") else "test" if key.startswith("sk_test_") else "unconfigured"
-    is_live = getattr(settings, "LIVE_COMMERCE_ENABLED", False) or getattr(settings, "SAMPLE_ITEMS_SELLABLE", False)
+    ready = _stripe_ready()
     return {
-        "checkout_ready": _stripe_ready(),
+        "checkout_ready": ready,
         "mode": mode,
-        "preview": not _stripe_ready(),
-        "sample_catalogue": False if is_live else Product.objects.filter(status="active", is_illustrative=True).exists(),
+        "preview": not ready,
+        "sample_catalogue": Product.objects.filter(status="active", is_illustrative=True).exists(),
         "contact_ready": bool(settings.STORE_SUPPORT_EMAIL),
     }
 
@@ -128,7 +128,8 @@ def _size_sort_key(size_str):
 
 
 def _product_payload(product):
-    variants = sorted(list(product.variants.filter(active=True)), key=lambda v: _size_sort_key(v.size))
+    variants = sorted((v for v in product.variants.all() if v.active), key=lambda v: _size_sort_key(v.size))
+    sellable = product.sellable
     images = list(product.images.all())
     product_image = images[0].image_url if images else product.image_url
     return {
@@ -145,9 +146,9 @@ def _product_payload(product):
         ] or ([{"url": product.image_url, "alt": product.image_alt or product.name}] if product.image_url else []),
         "description": product.description,
         "detail": product.details,
-        "illustrative": False if (getattr(settings, "LIVE_COMMERCE_ENABLED", False) or getattr(settings, "SAMPLE_ITEMS_SELLABLE", False)) else product.is_illustrative,
-        "sourcing_status": "verified" if (getattr(settings, "LIVE_COMMERCE_ENABLED", False) or getattr(settings, "SAMPLE_ITEMS_SELLABLE", False)) else product.sourcing_status,
-        "sellable": product.sellable,
+        "illustrative": product.is_illustrative,
+        "sourcing_status": product.effective_sourcing_status,
+        "sellable": sellable,
         "featured": product.featured,
         "sizes": [variant.size for variant in variants],
         "unavailable": [variant.size for variant in variants if variant.available <= 0],
@@ -161,7 +162,7 @@ def _product_payload(product):
                 "size_system": variant.size_system,
                 "available": variant.available,
                 "price": variant.effective_price_cents,
-                "sellable": product.sellable and variant.active,
+                "sellable": sellable and variant.active,
             }
             for variant in variants
         ],
@@ -244,7 +245,11 @@ def csrf_token(request):
 
 @require_GET
 def catalog(request):
-    products = Product.objects.filter(status="active", brand__active=True, category__active=True).select_related("brand", "category").prefetch_related("variants", "images")
+    products = Product.objects.filter(status="active", brand__active=True, category__active=True).select_related("brand", "category").prefetch_related(
+        "variants", "images",
+        Prefetch("sourcing_reviews", queryset=SourcingReview.objects.order_by("-reviewed_at", "-pk")[:1],
+                 to_attr="latest_reviews"),
+    )
     query = request.GET.get("q", "").strip()[:100]
     category = request.GET.get("category", "").strip()[:80]
     brand = request.GET.get("brand", "").strip()[:100]

@@ -11,7 +11,7 @@ from .security import queue_email, rate_limit
 
 @require_GET
 def policies(request):
-    return JsonResponse({"policies": list(StorePolicy.objects.filter(published=True, approved_at__isnull=False).values("slug", "title", "body")),
+    return JsonResponse({"policies": list(StorePolicy.objects.filter(published=True, approved_at__isnull=False, approved_by__isnull=False).values("slug", "title", "body")),
                          "contact_ready": bool(settings.STORE_SUPPORT_EMAIL)})
 
 

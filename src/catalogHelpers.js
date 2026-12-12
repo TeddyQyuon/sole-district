@@ -7,13 +7,8 @@ export function isNewIn(product) {
   if (!product.addedAt) return false;
   const addedMs = Date.parse(product.addedAt);
   if (Number.isNaN(addedMs)) return false;
-  const nowMs = Date.now();
-  // Support both live wall clock and the catalog anchor date (2026-11-03)
-  const anchorMs = Math.abs(nowMs - addedMs) <= 60 * 86400000
-    ? nowMs
-    : Date.parse('2026-11-03T23:59:59Z');
-  const diffDays = (anchorMs - addedMs) / 86400000;
-  return diffDays >= -7 && diffDays <= 45;
+  const age = (product.collectionDate || Date.now()) - addedMs;
+  return age >= 0 && age <= 45 * 86400000;
 }
 
 export function isOnSale(product) {
@@ -32,7 +27,7 @@ export function getAvailableSizeCount(product) {
 }
 
 export function isSoldOut(product) {
-  if (!product?.variants?.length) return false;
+  if (!product?.variants?.length) return true;
   return product.variants.every((v) => v.available < 1);
 }
 
@@ -122,3 +117,65 @@ export const ACCESSORY_SUBCATEGORIES = [
   'Socks',
   'Small Goods',
 ];
+
+// Keep suggestions and the full results page on the same matching rules.
+export function matchesSearch(product, query) {
+  const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const fields = [product.brand, product.name, product.color, product.category,
+    product.subcategory, product.silhouette, ...(product.tags || [])];
+  const text = normalize(fields.join(' '));
+  return normalize(query).trim().split(/\s+/).every(term => text.includes(term));
+}
+
+export function changeFilter(params, key, value) {
+  const next = new URLSearchParams(params);
+  if (key !== 'page') next.delete('page');
+  if (key === 'category' && value !== (params.get(key) || '')) {
+    for (const field of ['subcategory', 'silhouette', 'size', 'brand', 'colour']) next.delete(field);
+  }
+  if (key === 'brand') next.delete('silhouette');
+  if (key === 'subcategory') {
+    next.delete('size');
+    next.delete('silhouette');
+  }
+  if (key === 'silhouette') next.delete('subcategory');
+  if (value) next.set(key, value);
+  else next.delete(key);
+  return next;
+}
+
+// Legacy carts are keyed by size. Multiple colours of a size need separate SKUs.
+export function cartKeyFor(product, variant) {
+  if (variant.legacy_id && product.variants.filter(v => v.legacy_id === variant.legacy_id).length === 1) {
+    return variant.legacy_id;
+  }
+  return variant.id;
+}
+
+export function resolveCart(cart, products) {
+  const variants = new Map();
+  const ambiguous = new Set();
+  for (const product of products) {
+    for (const variant of product.variants) {
+      const entry = { product, variant, variantId: cartKeyFor(product, variant) };
+      for (const alias of new Set([variant.id, variant.legacy_id, variant.sku && 'sku:' + variant.sku])) {
+        if (!alias) continue;
+        if (variants.has(alias)) ambiguous.add(alias);
+        variants.set(alias, entry);
+      }
+    }
+  }
+  const lines = new Map();
+  const missing = [];
+  for (const item of cart) {
+    const entry = variants.get(item.variantId);
+    if (!entry || ambiguous.has(item.variantId)) {
+      missing.push(item);
+      continue;
+    }
+    const prior = lines.get(entry.variantId);
+    const quantity = Math.min(10, (prior?.quantity || 0) + item.quantity);
+    lines.set(entry.variantId, { ...entry, quantity });
+  }
+  return { lines: [...lines.values()], missing };
+}

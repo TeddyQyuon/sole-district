@@ -1,7 +1,6 @@
-"""Seed the five essential store policies required for live checkout activation."""
+"""Create missing policy drafts for merchant review."""
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from django.utils import timezone
 
 from shop.models import StorePolicy
 
@@ -10,7 +9,7 @@ POLICIES = [
     {
         "slug": "delivery",
         "title": "Delivery & Shipping Policy",
-        "body": "We provide tracked express delivery across Singapore within 2 to 4 business days. Standard delivery is complimentary on orders above S$150, or flat-rate S$5.00 for smaller orders. Orders placed before 2:00 PM SGT are prepared and dispatched on the same business day.",
+        "body": "Singapore delivery costs S$8 and is free from S$150 before discounts.",
     },
     {
         "slug": "returns",
@@ -30,25 +29,22 @@ POLICIES = [
     {
         "slug": "store",
         "title": "Store Verification & Information",
-        "body": "SOLE DISTRICT is an independent curated streetwear and sneakers retail platform based in Singapore. We specialize in verified authentic footwear, apparel, and lifestyle accessories. Customer assistance is available via our verified support channel.",
+        "body": "SOLE DISTRICT is an independent curated streetwear and sneakers retail platform based in Singapore. The collection includes footwear, apparel and accessories.",
     },
 ]
 
 
 class Command(BaseCommand):
-    help = "Seed and approve the five required store policies for live checkout readiness."
+    help = "Create missing policy drafts without publishing or overwriting merchant edits."
 
     @transaction.atomic
     def handle(self, *args, **options):
-        now = timezone.now()
         for p in POLICIES:
-            StorePolicy.objects.update_or_create(
+            StorePolicy.objects.get_or_create(
                 slug=p["slug"],
                 defaults={
                     "title": p["title"],
                     "body": p["body"],
-                    "published": True,
-                    "approved_at": now,
                 },
             )
-        self.stdout.write(self.style.SUCCESS("Successfully seeded and approved all 5 store policies."))
+        self.stdout.write(self.style.SUCCESS("Missing policy drafts created. Review them before publication."))
