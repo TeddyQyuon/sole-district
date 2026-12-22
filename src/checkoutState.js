@@ -52,3 +52,30 @@ export function clearCheckoutAttempt() {
     sessionStorage.removeItem(ATTEMPT_KEY);
   } catch { /* Storage can be disabled. */ }
 }
+
+// Only a verified order from this tab's current checkout may clear the bag.
+// Reopening an old receipt must leave subsequent shopping intact.
+export function consumePaidCheckout(order, storage) {
+  if (!order?.reference || order.payment_status !== 'paid') return false;
+  try {
+    const session = storage ?? sessionStorage;
+    if (session.getItem('sd-last-order-reference') !== order.reference) return false;
+    session.removeItem('sd-last-order-reference');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function orderHeading(order) {
+  if (!order) return 'Checking your payment.';
+  if (order.payment_status === 'refunded' || order.status === 'refunded') return 'Your order was refunded.';
+  if (order.status === 'cancelled') return 'Your order was cancelled.';
+  if (['expired', 'payment_failed'].includes(order.status)) return 'Payment was not completed.';
+  if (order.payment_status !== 'paid') return 'Checking your payment.';
+  return ({
+    fulfilling: 'Your order is being prepared.',
+    shipped: 'Your order has shipped.',
+    completed: 'Your order is complete.',
+  })[order.status] || 'Your order is confirmed.';
+}

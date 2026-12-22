@@ -6,6 +6,9 @@ from django.core.management import execute_from_command_line
 
 
 def main():
+    # Branch previews must not initialise or migrate a persistent store.
+    if os.environ.get("VERCEL_ENV") == "preview":
+        return
     if not os.environ.get("DATABASE_URL"):
         raise RuntimeError("Connect a dedicated PostgreSQL database before deploying the API.")
     if not os.environ.get("DJANGO_SECRET_KEY"):
@@ -19,10 +22,8 @@ def main():
         guard.execute("SELECT pg_advisory_lock(%s)", (73402661008,))
         execute_from_command_line(["manage.py", "check", "--deploy", "--fail-level", "WARNING"])
         execute_from_command_line(["manage.py", "migrate", "--noinput"])
-        execute_from_command_line(["manage.py", "seed_catalog"])
         execute_from_command_line(["manage.py", "bootstrap_roles"])
         execute_from_command_line(["manage.py", "bootstrap_owner"])
-        execute_from_command_line(["manage.py", "seed_policies"])
 
 
 

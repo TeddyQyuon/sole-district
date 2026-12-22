@@ -63,13 +63,27 @@ class Product(models.Model):
         return f"{self.brand.name} {self.name}"
 
     @property
+    def effective_sourcing_status(self):
+        if self.sourcing_status != "verified":
+            return self.sourcing_status
+        if hasattr(self, "latest_reviews"):
+            review = next(iter(self.latest_reviews), None)
+        else:
+            review = self.sourcing_reviews.order_by("-reviewed_at", "-pk").first()
+        # Previous builds generated placeholder invoices. They are not evidence.
+        if not review or (review.reviewed_by_id is None
+                          and review.supplier == "Sole District Official"
+                          and review.notes == "Verified inventory cleared for live checkout."):
+            return "not_reviewed"
+        return review.status
+
+    @property
     def sellable(self):
         # Sample items may only ever be bought with Stripe test keys.
         if settings.SAMPLE_ITEMS_SELLABLE and settings.STRIPE_SECRET_KEY.startswith("sk_test_"):
             return self.status == "active"
         return (self.status == "active" and not self.is_illustrative
-                and self.sourcing_status == "verified"
-                and self.sourcing_reviews.order_by("-reviewed_at", "-pk").values_list("status", flat=True).first() == "verified")
+                and self.effective_sourcing_status == "verified")
 
 
 class ProductImage(models.Model):

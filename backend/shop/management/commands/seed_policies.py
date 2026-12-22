@@ -9,7 +9,7 @@ POLICIES = [
     {
         "slug": "delivery",
         "title": "Delivery & Shipping Policy",
-        "body": "We provide tracked express delivery across Singapore within 2 to 4 business days. Standard delivery is complimentary on orders above S$150, or flat-rate S$5.00 for smaller orders. Orders placed before 2:00 PM SGT are prepared and dispatched on the same business day.",
+        "body": "Singapore delivery costs S$8 and is free from S$150 before discounts.",
     },
     {
         "slug": "returns",

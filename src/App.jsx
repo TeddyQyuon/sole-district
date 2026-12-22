@@ -4,17 +4,19 @@ import {
   ArrowRight, CaretDown, Check, Heart, List, MagnifyingGlass, Minus, Plus, Sparkle, Bag as BagIcon, Trash, User, X,
 } from '@phosphor-icons/react';
 import {
-  api, cartLines, initialProducts, money, readStored, saveStored, trackEvent, validCart,
+  api, readConsent, shipping, initialProducts, money, readStored, saveStored, trackEvent, validCart,
 } from './shop';
 import {
-  ACCESSORY_SUBCATEGORIES, CLOTHING_SUBCATEGORIES, discountPercent, getAvailableSizeCount,
+  ACCESSORY_SUBCATEGORIES, CLOTHING_SUBCATEGORIES, cartKeyFor, resolveCart, matchesSearch, discountPercent, getAvailableSizeCount,
   getDerivedBrands, getDerivedSilhouettes, getDerivedSubcategories, isLowStock, isNewIn, isOnSale, isSoldOut,
 } from './catalogHelpers';
 import {
-  Account, Brands, Checkout, Complete, Help, Home, Journal, Orders, ProductPage,
+  Account, Brands, Checkout, Complete, Help, Journal, Orders, ProductPage,
   ShopPage, Wishlist, NotFound,
 } from './Pages';
-import { ScrollProgressBar, useScrolledHeader } from './motion';
+import { Home } from './Home';
+import PortfolioDemoBadge from './PortfolioDemoBadge';
+import { useScrolledHeader } from './motion';
 const AdminApp = lazy(() => import('./Admin').then(module => ({ default: module.AdminApp })));
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/inter/400.css';
@@ -32,8 +34,12 @@ export function Button({ children, to, className = '', ...props }) {
 }
 
 function ScrollTop() {
-  const { pathname } = useLocation();
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const title = document.querySelector('#main h1')?.innerText?.replace(/\s+/g, ' ');
+    document.title = pathname === '/' ? 'SOLE DISTRICT — Sneakers & Streetwear' : [title, 'SOLE DISTRICT'].filter(Boolean).join(' · ');
+  }, [pathname, search]);
   return null;
 }
 
@@ -53,30 +59,22 @@ function Provider({ children }) {
     api('catalog/').then((data) => {
       if (!active) return;
       if (Array.isArray(data.products) && data.products.length > 0) {
-        const backendMap = new Map(data.products.map((p) => [p.id, p]));
-        const mergedList = initialProducts.map((p) => {
-          const bp = backendMap.get(p.id);
-          return bp ? { ...p, ...bp, images: bp.images?.length ? bp.images : p.images } : p;
-        });
-        for (const bp of data.products) {
-          if (!mergedList.some((p) => p.id === bp.id)) {
-            mergedList.push(bp);
-          }
-        }
+        const samples = new Map(initialProducts.map(p => [p.id, p]));
+        const order = new Map(initialProducts.map((p, index) => [p.id, index]));
+        const mergedList = data.products.map(product => ({
+          ...samples.get(product.id), ...product,
+          images: product.images?.length ? product.images : samples.get(product.id)?.images,
+        })).sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1));
         setProducts(mergedList);
-        const variants = mergedList.flatMap((product) => product.variants || []);
-        setCart((items) => {
-          const merged = new Map();
-          for (const item of items) {
-            const matches = variants.filter((variant) => variant.id === item.variantId || variant.legacy_id === item.variantId || (variant.sku && item.variantId === 'sku:' + variant.sku));
-            const id = matches.length === 1 ? (matches[0].legacy_id || matches[0].id) : item.variantId;
-            const quantity = (merged.get(id)?.quantity || 0) + item.quantity;
-            merged.set(id, { variantId: id, quantity: Math.min(10, quantity) });
-          }
-          return [...merged.values()];
+        setCart(items => {
+          const { lines, missing } = resolveCart(items, mergedList);
+          return [...lines.map(({ variantId, quantity }) => ({ variantId, quantity })), ...missing];
         });
       }
-      setStore(data.store);
+      if (data.store && Array.isArray(data.products)) {
+        if (!data.products.length) setProducts([]);
+        setStore(data.store);
+      }
     }).catch(() => {});
     return () => { active = false; };
   }, []);
@@ -92,8 +90,12 @@ function Provider({ children }) {
   const add = (product, size) => {
     const variant = product.variants.find((item) => item.id === size) || product.variants.find((item) => item.size === size);
     if (!variant || variant.available < 1) return;
-    const cartKey = variant.legacy_id || variant.id;
+    const cartKey = cartKeyFor(product, variant);
     const prior = cart.find((item) => item.variantId === cartKey);
+    if (!prior && cart.length >= 20) {
+      setToast('Your bag holds up to 20 different items.');
+      return;
+    }
     if ((prior?.quantity || 0) >= Math.min(variant.available, 10)) {
       setToast('You’ve reached the available quantity.');
       return;
@@ -121,28 +123,20 @@ function Provider({ children }) {
         ? { ...item, quantity: Math.min(variant?.available || 1, 10, quantity) }
         : item));
   };
-  const lines = cartLines(cart, products);
+  const { lines, missing } = useMemo(() => resolveCart(cart, products), [cart, products]);
   const count = lines.reduce((total, line) => total + line.quantity, 0);
-  const subtotal = lines.reduce((total, line) => total + line.quantity * (line.variant.price || line.product.price), 0);
+  const subtotal = lines.reduce((total, line) => total + line.quantity * (line.variant.price ?? line.product.price), 0);
 
   return (
     <Shop.Provider value={{
       products, setProducts, cart, setCart, wishlist, toggleWish, add, update,
-      lines, count, subtotal, bagOpen, setBagOpen, store, setStore, setToast,
+      lines, missing, count, subtotal, bagOpen, setBagOpen, store, setStore, setToast,
     }}>
       {children}
       {toast && <div role="status" className="toast"><Check size={18} weight="bold" />{toast}</div>}
     </Shop.Provider>
   );
 }
-
-const MARQUEE_ITEMS = [
-  'Portfolio Demo · Illustrative Products & Stock',
-  'Sneakers, Streetwear & Accessories',
-  'Complimentary Tracked Delivery Over S$150',
-  'Curated Footwear, Heavyweight Apparel & Accessories',
-  'Use Code DISTRICT10 For 10% Off Your Rotation',
-];
 
 function Header() {
   const { products, count, wishlist, setBagOpen } = useShop();
@@ -157,7 +151,6 @@ function Header() {
   const [wishBump, setWishBump] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const headerRef = useRef(null);
   const searchInputRef = useRef(null);
   const closeTimerRef = useRef(null);
   const prevCountRef = useRef(count);
@@ -188,6 +181,7 @@ function Header() {
   useEffect(() => {
     setMenuOpen(false);
     setSearchOpen(false);
+    setQuery('');
     setMegaSection(null);
     setActiveIndex(-1);
   }, [location.pathname, location.search]);
@@ -249,10 +243,7 @@ function Header() {
         totalMatches: 0,
       };
     }
-    const matchingProducts = products.filter((p) => {
-      const hay = `${p.brand} ${p.name} ${p.color || ''} ${p.category || ''} ${p.subcategory || ''} ${p.silhouette || ''} ${(p.tags || []).join(' ')}`.toLowerCase();
-      return hay.includes(trimmedQuery);
-    });
+    const matchingProducts = products.filter(p => matchesSearch(p, trimmedQuery));
     const matchingBrands = derivedBrands.filter((b) => b.name.toLowerCase().includes(trimmedQuery)).slice(0, 5);
     const allSubcats = [...clothingSubcats, ...accessorySubcats].filter((s) => s.name.toLowerCase().includes(trimmedQuery));
     const matchingCategories = [
@@ -284,8 +275,13 @@ function Header() {
     }, 140);
   };
 
+  useEffect(() => {
+    if (activeIndex >= 0) document.getElementById('suggestion-' + activeIndex)?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex]);
+
   const handleSearchKeyDown = (event) => {
     const items = predictiveResults.products;
+    if (!items.length) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setActiveIndex((prev) => (prev + 1 < items.length ? prev + 1 : 0));
@@ -302,24 +298,9 @@ function Header() {
   };
 
   return (
-    <div className={'site-header-wrapper' + (isScrolled ? ' is-scrolled' : '')} ref={headerRef}>
-      {/* Animated Marquee Announcement Bar */}
-      <div className="announcement" role="region" aria-label="Store announcements">
-        <div className="marquee-track">
-          {[0, 1].map((copyIdx) => (
-            <div className="marquee-group" key={copyIdx} aria-hidden={copyIdx === 1 ? 'true' : undefined}>
-              {MARQUEE_ITEMS.map((item, idx) => (
-                <span key={idx} className="marquee-item">
-                  <span className="marquee-dot" />
-                  {item}
-                </span>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <header className="header" onMouseLeave={handleMegaLeave}>
+    <div className={'site-header-wrapper' + (isScrolled ? ' is-scrolled' : '')}>
+      <header className="header" onMouseLeave={handleMegaLeave}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMegaSection(null); }}>
         <button
           className="icon mobile-menu"
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -329,7 +310,9 @@ function Header() {
           {menuOpen ? <X size={23} /> : <List size={23} />}
         </button>
 
-        <Link to="/" className="wordmark" aria-label="Sole District home">SOLE DISTRICT</Link>
+        <Link to="/" className="wordmark" aria-label="Sole District home">
+          <span className="district-mark" aria-hidden="true" />SOLE DISTRICT
+        </Link>
 
         {/* Desktop Navigation with Mega-Menu triggers */}
         <nav aria-label="Main navigation" className="nav desktop-nav">
@@ -423,7 +406,7 @@ function Header() {
           </Link>
           <Link className="icon account-icon" to="/account" aria-label="Your account"><User size={21} /></Link>
           <button className={'bag-link' + (bagBump ? ' is-bumping' : '') + (count > 0 ? ' has-items' : '')} onClick={() => setBagOpen(true)} aria-label={'Open bag, ' + count + ' items'}>
-            Bag ({count})
+            <BagIcon size={21} /><span>{count}</span>
           </button>
         </div>
 
@@ -538,7 +521,7 @@ function Header() {
               <div className={'mega-col ' + (megaSection === 'Brands' ? 'mega-col-active' : '')}>
                 <div className="mega-col-header">
                   <Link to="/brands" className="mega-col-title">Brands ({derivedBrands.length})</Link>
-                  <Link to="/brands" className="mega-view-all">A–Z Index →</Link>
+                  <Link to="/brands" className="mega-view-all">All brands →</Link>
                 </div>
                 <span className="mega-eyebrow">Most Stocked Labels</span>
                 <ul className="mega-list mega-brand-grid">
@@ -576,7 +559,7 @@ function Header() {
 
       {/* Mobile Navigation Drawer with Accordions */}
       {menuOpen && (
-        <div className="mobile-drawer-backdrop" onClick={() => setMenuOpen(false)}>
+        <Modal className="overlay mobile-drawer-backdrop" title="Navigation" onClose={() => setMenuOpen(false)}>
           <aside
             className="mobile-drawer"
             aria-label="Mobile navigation"
@@ -596,7 +579,7 @@ function Header() {
                 if (!query.trim()) return;
                 trackEvent('search_performed');
                 setMenuOpen(false);
-                navigate('/shop?q=' + encodeURIComponent(query));
+                navigate('/shop?q=' + encodeURIComponent(query.trim()));
               }}
             >
               <MagnifyingGlass size={18} />
@@ -735,12 +718,12 @@ function Header() {
               <Link to="/help/delivery">Singapore Delivery & Returns</Link>
             </div>
           </aside>
-        </div>
+        </Modal>
       )}
 
       {/* Predictive Search Panel + Live Results Overlay */}
       {searchOpen && (
-        <div className="search-overlay-backdrop" onClick={() => setSearchOpen(false)}>
+        <Modal className="overlay search-overlay-backdrop" title="Search products" onClose={() => setSearchOpen(false)}>
           <div className="search-overlay-container" onClick={(e) => e.stopPropagation()}>
             <form
               className="search-panel"
@@ -749,12 +732,17 @@ function Header() {
                 event.preventDefault();
                 trackEvent('search_performed');
                 setSearchOpen(false);
-                navigate('/shop?q=' + encodeURIComponent(query));
+                navigate('/shop?q=' + encodeURIComponent(query.trim()));
               }}
             >
               <MagnifyingGlass size={20} />
               <input
                 ref={searchInputRef}
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={predictiveResults.products.length > 0}
+                aria-controls={predictiveResults.products.length ? 'suggestions' : undefined}
+                aria-activedescendant={predictiveResults.products[activeIndex] ? 'suggestion-' + activeIndex : undefined}
                 autoFocus
                 aria-label="Search the collection"
                 placeholder="Search sneakers, hoodies, tees, brands, colourways…"
@@ -794,7 +782,7 @@ function Header() {
                             key={term}
                             type="button"
                             className="predictive-chip"
-                            onClick={() => setQuery(term)}
+                            onClick={() => { setQuery(term); setActiveIndex(-1); searchInputRef.current?.focus(); }}
                           >
                             {term}
                           </button>
@@ -862,7 +850,7 @@ function Header() {
                   </span>
                   {trimmedQuery && predictiveResults.totalMatches > 0 && (
                     <Link
-                      to={`/shop?q=${encodeURIComponent(query)}`}
+                      to={`/shop?q=${encodeURIComponent(query.trim())}`}
                       className="predictive-view-all"
                       onClick={() => {
                         trackEvent('search_performed');
@@ -875,13 +863,14 @@ function Header() {
                 </div>
 
                 {predictiveResults.products.length > 0 ? (
-                  <div className="predictive-product-list" role="listbox">
+                  <div className="predictive-product-list" role="listbox" id="suggestions" aria-label="Suggested products">
                     {predictiveResults.products.map((item, idx) => {
                       const onSale = isOnSale(item);
                       return (
                         <Link
                           key={item.id}
                           to={'/product/' + item.id}
+                          id={'suggestion-' + idx}
                           role="option"
                           aria-selected={activeIndex === idx}
                           className={'predictive-product-card ' + (activeIndex === idx ? 'is-highlighted' : '')}
@@ -916,7 +905,7 @@ function Header() {
               </div>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );
@@ -925,7 +914,6 @@ function Header() {
 export function ProductCard({ product, index = 0 }) {
   const { wishlist, toggleWish, add } = useShop();
   const [quickOpen, setQuickOpen] = useState(false);
-  const [justAddedSize, setJustAddedSize] = useState('');
   const [heartPop, setHeartPop] = useState(false);
 
   const isWished = wishlist.includes(product.id);
@@ -938,21 +926,8 @@ export function ProductCard({ product, index = 0 }) {
   const salePct = discountPercent(product);
   const availSizesCount = getAvailableSizeCount(product);
 
-  const badgeText = product.badge || (product.illustrative && !product.sellable ? 'Preview' : null);
-  const showNewBadge = newIn && (!badgeText || !/new/i.test(badgeText));
+  const badgeText = soldOut ? 'Sold out' : onSale ? '−' + salePct + '%' : newIn ? 'New in' : lowStock ? 'Low stock' : null;
   const subLabel = product.subcategory || product.silhouette || product.category;
-
-  const handleQuickAdd = (e, variant) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!variant || variant.available < 1) return;
-    add(product, variant.id);
-    setJustAddedSize(variant.size);
-    window.setTimeout(() => {
-      setJustAddedSize('');
-      setQuickOpen(false);
-    }, 900);
-  };
 
   return (
     <article
@@ -996,55 +971,36 @@ export function ProductCard({ product, index = 0 }) {
           <Heart size={20} weight={isWished ? 'fill' : 'regular'} />
         </button>
 
-        {/* Top-left Status Badges */}
-        <div className="product-card-tags">
-          {soldOut && <span className="product-badge badge-soldout">Sold Out</span>}
-          {!soldOut && onSale && <span className="product-badge badge-sale">Sale −{salePct}%</span>}
-          {!soldOut && showNewBadge && <span className="product-badge badge-new">New In</span>}
-          {badgeText && <span className="product-badge">{badgeText}</span>}
-          {!soldOut && lowStock && <span className="product-badge badge-lowstock">Low Stock</span>}
-        </div>
-
-        {/* Touch-friendly Quick-Add Toggle Button */}
+        {badgeText && (
+          <div className="product-card-tags">
+            <span className={'product-badge ' + (soldOut ? 'badge-soldout' : onSale ? 'badge-sale' : '')}>{badgeText}</span>
+          </div>
+        )}
         {!soldOut && product.variants?.length > 0 && (
-          <button
-            type="button"
-            className="quick-add-toggle"
-            aria-label={quickOpen ? 'Close quick add sizes' : `Quick add ${product.name}`}
-            aria-expanded={quickOpen}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setQuickOpen((prev) => !prev);
-            }}
-          >
-            <BagIcon size={14} weight="bold" />
-            <span>{quickOpen ? 'Close' : 'Quick Add'}</span>
+          <button type="button" className="quick-add-toggle" aria-label={`Quick add ${product.name}`}
+            aria-haspopup="dialog" onClick={() => setQuickOpen(true)}>
+            <Plus size={18} weight="bold" />
           </button>
         )}
-
-        {/* Hover / Touch Quick-Add Size Picker Drawer */}
-        {!soldOut && product.variants?.length > 0 && (
-          <div className="quick-add-drawer" aria-label={`Quick add size for ${product.name}`}>
-            <div className="quick-add-header">
-              <span>Quick Add {product.category === 'Sneakers' ? '(UK)' : ''}</span>
-              {justAddedSize && <span className="quick-added-feedback">✓ Added {justAddedSize}</span>}
+        {quickOpen && (
+          <Dialog title="Quick add" onClose={() => setQuickOpen(false)}>
+            <div className="quick-summary">
+              <img src={primaryImg} alt="" />
+              <div><strong>{product.brand}</strong><p>{product.name}</p>{money(product.price)}</div>
             </div>
-            <div className="quick-add-sizes">
-              {product.variants.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  disabled={v.available < 1}
-                  className={'quick-size-btn' + (justAddedSize === v.size ? ' added' : '')}
-                  title={v.available < 1 ? `${v.size} — Sold out` : `Add size ${v.size} to bag`}
-                  onClick={(e) => handleQuickAdd(e, v)}
-                >
-                  {v.size}
+            <p>Select a size to add to your bag{product.category === 'Sneakers' ? ' (UK)' : ''}</p>
+            <div className="sizes">
+              {product.variants.map(v => (
+                <button key={v.id} disabled={v.available < 1} onClick={() => {
+                  setQuickOpen(false);
+                  add(product, v.id);
+                }}>
+                  {v.size}{v.colour && product.variants.some(other => other.size === v.size && other.id !== v.id) && ' · ' + v.colour}
+                  {v.price != null && v.price !== product.price && ' · ' + money(v.price)}
                 </button>
               ))}
             </div>
-          </div>
+          </Dialog>
         )}
       </div>
 
@@ -1084,40 +1040,50 @@ export function ProductGrid({ products, columns }) {
   );
 }
 
-export function Dialog({ children, title, onClose }) {
+export function Modal({ children, title, onClose, className }) {
   const ref = useRef(null);
   useEffect(() => {
     const dialog = ref.current;
-    const prior = document.activeElement;
-    if (!dialog.open) dialog.showModal();
-    return () => {
-      if (dialog.open) dialog.close();
-      prior?.focus?.();
-    };
+    dialog.showModal();
+    dialog.querySelector('[role="combobox"]')?.focus();
+    return () => dialog.close();
   }, []);
   return (
-    <dialog ref={ref} className="dialog" onCancel={onClose} onClick={(event) => {
-      if (event.target === ref.current) onClose();
-    }}>
-      <div className="dialog-heading">
-        <h2>{title}</h2>
-        <button className="icon" onClick={onClose} aria-label="Close dialog"><X size={22} /></button>
-      </div>
+    <dialog ref={ref} aria-label={title} className={className} onCancel={onClose}
+      onClick={event => {
+        if (event.target !== ref.current) return;
+        const rect = ref.current.getBoundingClientRect();
+        if (className.includes('overlay') || event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) onClose();
+      }}>
       {children}
     </dialog>
   );
 }
 
+export function Dialog({ children, title, onClose }) {
+  return (
+    <Modal className="dialog" title={title} onClose={onClose}>
+      <div className="dialog-heading">
+        <h2>{title}</h2>
+        <button className="icon" onClick={onClose} aria-label="Close dialog"><X size={22} /></button>
+      </div>
+      {children}
+    </Modal>
+  );
+}
+
 export function LineItem({ line }) {
-  const { update } = useShop();
-  const price = line.variant.price || line.product.price;
+  const { update, setBagOpen } = useShop();
+  const price = line.variant.price ?? line.product.price;
   return (
     <article className="cart-item">
-      <Link to={'/product/' + line.product.id}><img src={line.product.image} alt={line.product.name} /></Link>
+      <Link onClick={() => setBagOpen(false)} to={'/product/' + line.product.id}><img src={line.product.image} alt={line.product.name} /></Link>
       <div className="cart-item-copy">
         <strong>{line.product.brand}</strong>
-        <Link to={'/product/' + line.product.id}>{line.product.name}</Link>
-        <span className="muted">{line.variant.size_system === 'UK' ? 'UK ' : ''}{line.variant.size} · {line.product.color.split(' / ')[0]}</span>
+        <Link onClick={() => setBagOpen(false)} to={'/product/' + line.product.id}>{line.product.name}</Link>
+        <span className="muted">{line.variant.size_system === 'UK' ? 'UK ' : ''}{line.variant.size} · {(line.variant.colour || line.product.color || '').split(' / ')[0]}</span>
+        {line.quantity > line.variant.available && <span role="alert">Only {line.variant.available} available. Update your bag.</span>}
         <div className="quantity">
           <button aria-label={'Decrease ' + line.product.name + ' quantity'} onClick={() => update(line.variantId, line.quantity - 1)}><Minus size={15} /></button>
           <span>{line.quantity}</span>
@@ -1132,35 +1098,46 @@ export function LineItem({ line }) {
   );
 }
 
+export function MissingItems() {
+  const { lines, missing, update } = useShop();
+  if (lines.length > 20) return <p role="alert">Reduce your bag to 20 different items before checkout.</p>;
+  return missing.map(item => (
+    <div className="notice" key={item.variantId}>
+      An item in your bag is unavailable. Its price is excluded.
+      {' '}<button type="button" className="underlined" onClick={() => update(item.variantId, 0)}>Remove item</button>
+    </div>
+  ));
+}
+
 function Bag() {
-  const { bagOpen, setBagOpen, lines, subtotal, count } = useShop();
+  const { bagOpen, setBagOpen, lines, missing, subtotal, count } = useShop();
   const dialog = useRef(null);
   const navigate = useNavigate();
   useEffect(() => {
     if (bagOpen && !dialog.current.open) dialog.current.showModal();
     if (!bagOpen && dialog.current.open) dialog.current.close();
   }, [bagOpen]);
-  const delivery = subtotal >= 15000 ? 0 : 800;
+  const delivery = shipping(subtotal);
   return (
-    <dialog ref={dialog} className="bag-dialog" onCancel={() => setBagOpen(false)} onClick={(event) => {
+    <dialog ref={dialog} aria-label="Your bag" className="bag-dialog" onCancel={() => setBagOpen(false)} onClick={(event) => {
       if (event.target === dialog.current) setBagOpen(false);
     }}>
       <div className="bag-heading">
         <h2>Your bag <span>({count})</span></h2>
         <button className="icon" onClick={() => setBagOpen(false)} aria-label="Close bag"><X size={22} /></button>
       </div>
-      {lines.length ? (
+      {lines.length || missing.length ? (
         <>
-          <div className="shipping-note">{subtotal >= 15000 ? <><Check size={18} />Preview order reaches complimentary delivery.</> : <>You’re {money(15000 - subtotal)} away from complimentary delivery.</>}</div>
-          <div className="bag-items">{lines.map((line) => <LineItem key={line.variantId} line={line} />)}</div>
+          <div className="shipping-note">{subtotal >= 15000 ? <><Check size={18} />Your order qualifies for free delivery.</> : <>You’re {money(15000 - subtotal)} away from complimentary delivery.</>}</div>
+          <div className="bag-items"><MissingItems />{lines.map((line) => <LineItem key={line.variantId} line={line} />)}</div>
           <div className="bag-bottom">
             <div><strong>Subtotal</strong><strong>{money(subtotal)}</strong></div>
             <p>Estimated Singapore delivery: {delivery ? money(delivery) : 'Complimentary'}</p>
-            <Button onClick={() => {
+            <Button disabled={missing.length > 0 || lines.length > 20 || lines.some(l => l.quantity > l.variant.available)} onClick={() => {
               setBagOpen(false);
               trackEvent('checkout_started');
               navigate('/checkout');
-            }}>Review bag <ArrowRight size={20} /></Button>
+            }}>Review checkout <ArrowRight size={20} /></Button>
             <button className="underlined" onClick={() => setBagOpen(false)}>Continue shopping</button>
           </div>
         </>
@@ -1182,7 +1159,7 @@ function Footer() {
       <div className="footer-top">
         <div>
           <Link className="wordmark" to="/">SOLE DISTRICT</Link>
-          <p>Sneakers, heavyweight streetwear & daily essentials. Dispatched from Singapore.</p>
+          <p>Sneakers, streetwear and everyday essentials. Singapore · SGD</p>
         </div>
         <div>
           <strong>Explore</strong>
@@ -1218,7 +1195,8 @@ function Footer() {
 }
 
 function ConsentBanner() {
-  const [choice, setChoice] = useState(() => localStorage.getItem('sd-analytics-consent'));
+  const [choice, setChoice] = useState(readConsent);
+  const [editing, setEditing] = useState(false);
   useEffect(() => {
     if (choice === 'accepted') {
       api('consent/', { method: 'POST', body: JSON.stringify({ consent: true }) })
@@ -1228,25 +1206,19 @@ function ConsentBanner() {
       api('consent/', { method: 'POST', body: JSON.stringify({ consent: false }) }).catch(() => {});
     }
   }, [choice]);
-  // Lets the fixed demo badge sit above this banner instead of over its buttons.
-  const bannerRef = useRef(null);
-  useEffect(() => {
-    const banner = bannerRef.current;
-    if (!banner) return undefined;
-    const root = document.documentElement;
-    const observer = new ResizeObserver(() => root.style.setProperty('--consent-banner-height', banner.offsetHeight + 'px'));
-    observer.observe(banner);
-    return () => { observer.disconnect(); root.style.removeProperty('--consent-banner-height'); };
-  }, [choice]);
-  if (choice) return null;
-  const decide = async (value) => {
-    localStorage.setItem('sd-analytics-consent', value);
+  const decide = value => {
+    try { localStorage.setItem('sd-analytics-consent', value); } catch { /* In-memory choice only. */ }
     setChoice(value);
-    try { await api('consent/', { method: 'POST', body: JSON.stringify({ consent: value === 'accepted' }) }); } catch {}
+    setEditing(false);
   };
+  if (choice && !editing) return (
+    <aside className="consent-banner">
+      <button className="underlined" onClick={() => setEditing(true)}>Analytics settings · {choice === 'accepted' ? 'On' : 'Off'}</button>
+    </aside>
+  );
   return (
-    <aside ref={bannerRef} className="consent-banner" aria-label="Analytics consent">
-      <div><strong>Your privacy, your call.</strong><p>Optional shopping analytics help us understand what works. They stay off unless you choose to allow them.</p></div>
+    <aside className="consent-banner" aria-label="Analytics consent">
+      <div><strong>Optional analytics</strong><p>Help us understand how people shop. Analytics stay off until you opt in. <Link className="underlined" to="/help/privacy">Privacy</Link></p></div>
       <div className="consent-actions"><button className="button button-light consent-decline" onClick={() => decide('rejected')}>Decline</button><button className="button button-dark consent-accept" onClick={() => decide('accepted')}>Allow analytics</button></div>
     </aside>
   );
@@ -1254,10 +1226,11 @@ function ConsentBanner() {
 
 function StoreRoutes() {
   const { pathname } = useLocation();
+  const { store } = useShop();
   if (pathname.startsWith('/manage')) return <Suspense fallback={<main id="main" className="section"><p role="status">Opening management workspace…</p></main>}><AdminApp /></Suspense>;
   return (
     <>
-      <ScrollProgressBar />
+      {store.preview && <PortfolioDemoBadge />}
       <Header />
       <main id="main">
         <div key={pathname} className="route-stage">
@@ -1277,9 +1250,9 @@ function StoreRoutes() {
           </Routes>
         </div>
       </main>
+      <ConsentBanner />
       <Footer />
       <Bag />
-      <ConsentBanner />
     </>
   );
 }

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 
 export function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(() => {
@@ -20,48 +19,6 @@ export function usePrefersReducedMotion() {
   }, []);
 
   return reduced;
-}
-
-/**
- * Zero-rerender GPU scroll progress hairline bar pinned at the top of the viewport.
- */
-export function ScrollProgressBar() {
-  const barRef = useRef(null);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    let rafId = 0;
-
-    const update = () => {
-      rafId = 0;
-      const bar = barRef.current;
-      if (!bar) return;
-      const doc = document.documentElement;
-      const scrollable = doc.scrollHeight - window.innerHeight;
-      const ratio = scrollable > 20 ? Math.min(1, Math.max(0, window.scrollY / scrollable)) : 0;
-      bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
-      bar.style.opacity = ratio > 0.008 ? '1' : '0';
-    };
-
-    const onScroll = () => {
-      if (!rafId) rafId = window.requestAnimationFrame(update);
-    };
-
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, []);
-
-  return (
-    <div className="scroll-progress-shell" aria-hidden="true">
-      <div ref={barRef} className="scroll-progress-bar" />
-    </div>
-  );
 }
 
 /**
@@ -150,118 +107,5 @@ export function Reveal({
     <Tag ref={ref} className={classes} style={mergedStyle} {...rest}>
       {children}
     </Tag>
-  );
-}
-
-/**
- * Smooth easeOutQuart counter triggered once when scrolled into view.
- */
-export function AnimatedCount({ value, suffix = '' }) {
-  const target = Number(value) || 0;
-  const reduced = usePrefersReducedMotion();
-  const [display, setDisplay] = useState(target);
-  const ref = useRef(null);
-  const hasAnimatedRef = useRef(false);
-
-  useEffect(() => {
-    if (reduced || typeof window === 'undefined' || !('IntersectionObserver' in window)) {
-      setDisplay(target);
-      return undefined;
-    }
-    const node = ref.current;
-    if (!node) return undefined;
-
-    let rafId = 0;
-    const runAnimation = () => {
-      if (hasAnimatedRef.current) {
-        setDisplay(target);
-        return;
-      }
-      hasAnimatedRef.current = true;
-      const duration = 760;
-      const start = performance.now();
-      const step = (now) => {
-        const elapsed = Math.min(1, (now - start) / duration);
-        const eased = 1 - Math.pow(1 - elapsed, 4);
-        setDisplay(Math.round(eased * target));
-        if (elapsed < 1) {
-          rafId = window.requestAnimationFrame(step);
-        } else {
-          setDisplay(target);
-        }
-      };
-      rafId = window.requestAnimationFrame(step);
-    };
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          runAnimation();
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.2 }
-    );
-    observer.observe(node);
-
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      observer.disconnect();
-    };
-  }, [target, reduced]);
-
-  return (
-    <span ref={ref} className="animated-count">
-      {display}
-      {suffix}
-    </span>
-  );
-}
-
-/**
- * Pointer-tracked radial spotlight helper (zero React state re-renders).
- */
-export function handleSpotlightMove(event) {
-  if (event.pointerType && event.pointerType !== 'mouse') return;
-  const el = event.currentTarget;
-  const rect = el.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  const y = event.clientY - rect.top;
-  el.style.setProperty('--spot-x', `${x.toFixed(1)}px`);
-  el.style.setProperty('--spot-y', `${y.toFixed(1)}px`);
-}
-
-/**
- * Kinetic infinite streetwear brand ticker tape.
- */
-export function BrandTicker({ brands = [] }) {
-  const curated = brands.slice(0, 14);
-  if (!curated.length) return null;
-
-  return (
-    <section className="kinetic-brand-ticker" aria-label="Featured streetwear labels">
-      <div className="kinetic-ticker-track">
-        {[0, 1].map((copyIdx) => (
-          <div
-            className="kinetic-ticker-group"
-            key={copyIdx}
-            aria-hidden={copyIdx === 1 ? 'true' : undefined}
-          >
-            {curated.map((b) => (
-              <Link
-                key={`${copyIdx}-${b.name}`}
-                to={`/shop?brand=${encodeURIComponent(b.name)}`}
-                className="kinetic-brand-item"
-                tabIndex={copyIdx === 1 ? -1 : undefined}
-              >
-                <span className="kinetic-brand-name">{b.name}</span>
-                <sup className="kinetic-brand-count">{String(b.count).padStart(2, '0')}</sup>
-                <span className="kinetic-brand-sep" aria-hidden="true">✦</span>
-              </Link>
-            ))}
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }

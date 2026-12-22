@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.apps import apps
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -36,8 +37,10 @@ class DemoSafetyTests(TestCase):
 
     @override_settings(**LIVE)
     def test_live_checkout_opens_only_with_a_reviewed_product(self):
+        reviewer = get_user_model().objects.create_user(username="policy-reviewer")
         for slug in ["delivery", "returns", "privacy", "terms", "store"]:
-            StorePolicy.objects.create(slug=slug, title=slug, body="Reviewed", published=True, approved_at=timezone.now())
+            StorePolicy.objects.create(slug=slug, title=slug, body="Reviewed", published=True,
+                                       approved_at=timezone.now(), approved_by=reviewer)
         with patch.dict(settings.DATABASES["default"], {"ENGINE": "django.db.backends.postgresql"}):
             self.assertTrue(_stripe_ready())
             self.make_illustrative()
