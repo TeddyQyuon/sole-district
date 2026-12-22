@@ -10,7 +10,7 @@ const styles = {
   wrap: {
     position: 'fixed',
     right: 16,
-    bottom: 16,
+    bottom: 'calc(16px + var(--consent-banner-height, 0px))',
     zIndex: 2147483000,
     display: 'flex',
     flexWrap: 'wrap',

@@ -1445,8 +1445,8 @@ async function main() {
         { url: `/assets/sneakers/${img1File}`, alt: `${item.brand} ${item.name} lateral profile view` },
         { url: `/assets/sneakers/${img2File}`, alt: `${item.brand} ${item.name} 3/4 front angle view` }
       ],
-      description: `Authentic ${item.name} featuring verified deadstock construction, premium materials, and iconic ${item.silhouette} heritage.`,
-      detail: `Style Code: ${item.sku}. Verified physical multi-point inspection. Original manufacturer packaging and verified Sole District security tag included.`,
+      description: `${item.name}, drawing on ${item.silhouette} heritage. Illustrative catalogue item.`,
+      detail: `Style Code: ${item.sku}. Illustrative listing; no physical stock or product check is claimed.`,
       sizes,
       unavailable,
       featured: item.featured

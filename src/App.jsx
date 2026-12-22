@@ -137,8 +137,8 @@ function Provider({ children }) {
 }
 
 const MARQUEE_ITEMS = [
-  '100% Authentic Verified Sneakers & Streetwear',
-  'Singapore Dispatch · Same-Day Local Processing',
+  'Portfolio Demo · Illustrative Products & Stock',
+  'Sneakers, Streetwear & Accessories',
   'Complimentary Tracked Delivery Over S$150',
   'Curated Footwear, Heavyweight Apparel & Accessories',
   'Use Code DISTRICT10 For 10% Off Your Rotation',
@@ -1003,7 +1003,6 @@ export function ProductCard({ product, index = 0 }) {
           {!soldOut && showNewBadge && <span className="product-badge badge-new">New In</span>}
           {badgeText && <span className="product-badge">{badgeText}</span>}
           {!soldOut && lowStock && <span className="product-badge badge-lowstock">Low Stock</span>}
-          <span className="auth-pill">Verified</span>
         </div>
 
         {/* Touch-friendly Quick-Add Toggle Button */}
@@ -1211,7 +1210,7 @@ function Footer() {
       </div>
       <div className="footer-bottom">
         <span>© {new Date().getFullYear()} SOLE DISTRICT</span>
-        <span>{store.preview ? 'Preview catalogue · Purchases disabled' : 'Singapore store · Payments handled by Stripe'}</span>
+        <span>{store.preview ? 'Preview catalogue · Purchases disabled' : store.mode === 'test' ? 'Portfolio demo · Stripe test mode, no real charges' : 'Singapore store · Payments handled by Stripe'}</span>
         <span>SG / SGD</span>
       </div>
     </footer>
@@ -1229,6 +1228,16 @@ function ConsentBanner() {
       api('consent/', { method: 'POST', body: JSON.stringify({ consent: false }) }).catch(() => {});
     }
   }, [choice]);
+  // Lets the fixed demo badge sit above this banner instead of over its buttons.
+  const bannerRef = useRef(null);
+  useEffect(() => {
+    const banner = bannerRef.current;
+    if (!banner) return undefined;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => root.style.setProperty('--consent-banner-height', banner.offsetHeight + 'px'));
+    observer.observe(banner);
+    return () => { observer.disconnect(); root.style.removeProperty('--consent-banner-height'); };
+  }, [choice]);
   if (choice) return null;
   const decide = async (value) => {
     localStorage.setItem('sd-analytics-consent', value);
@@ -1236,7 +1245,7 @@ function ConsentBanner() {
     try { await api('consent/', { method: 'POST', body: JSON.stringify({ consent: value === 'accepted' }) }); } catch {}
   };
   return (
-    <aside className="consent-banner" aria-label="Analytics consent">
+    <aside ref={bannerRef} className="consent-banner" aria-label="Analytics consent">
       <div><strong>Your privacy, your call.</strong><p>Optional shopping analytics help us understand what works. They stay off unless you choose to allow them.</p></div>
       <div className="consent-actions"><button className="button button-light consent-decline" onClick={() => decide('rejected')}>Decline</button><button className="button button-dark consent-accept" onClick={() => decide('accepted')}>Allow analytics</button></div>
     </aside>
