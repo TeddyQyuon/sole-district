@@ -22,6 +22,10 @@ Use merchant Products to create accurate listings, photos, alt text, SKU/colour/
 
 Use merchant Settings to draft and explicitly approve the five policy pages: delivery, returns, privacy, terms and store/contact details. Include the actual tax treatment in reviewed terms. Checkout currently charges SGD prices and Singapore delivery of S$8, free at S$150. Shipping configuration and policy must agree before `STORE_POLICIES_APPROVED=true`. Automatic tax and discount codes are not implemented; do not advertise them.
 
+## Demo checkout
+
+To let visitors try checkout, use `sk_test_` credentials and set `SAMPLE_ITEMS_SELLABLE=true`. The flag has no effect with a live key, and illustrative items keep that label. Deployments create policy drafts only: they never verify products, record supplier evidence or approve policies. Live checkout stays closed until at least one product has a verified sourcing review.
+
 ## Email and operations
 
 Set the store's SMTP host, credentials, sender and `STORE_SUPPORT_EMAIL` securely. Run `python manage.py send_store_emails` periodically. It sends queued messages with a 10-second transport timeout, up to five attempts; failed messages need monitoring and operator retry. Successful messages are deleted after one day because they contain access links. Provider-accepted mail may be delivered more than once if a worker crashes before recording success; links are still single-use. SMTP acceptance is not proof of inbox delivery.

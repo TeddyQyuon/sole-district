@@ -88,7 +88,10 @@ def _stripe_ready():
         and settings.DATABASES["default"]["ENGINE"].endswith("postgresql")
         and settings.EMAIL_HOST and "example.invalid" not in settings.DEFAULT_FROM_EMAIL
         and StorePolicy.objects.filter(slug__in=["delivery", "returns", "privacy", "terms", "store"],
-            published=True, approved_at__isnull=False).count() == 5):
+            published=True, approved_at__isnull=False).count() == 5
+        # A live store with nothing reviewed for sale is still a preview.
+        and any(product.sellable for product in Product.objects.filter(
+            status="active", is_illustrative=False, sourcing_status="verified"))):
         return False
     return True
 
@@ -96,12 +99,12 @@ def _stripe_ready():
 def _store_state():
     key = settings.STRIPE_SECRET_KEY
     mode = "live" if key.startswith("sk_live_") else "test" if key.startswith("sk_test_") else "unconfigured"
-    is_live = getattr(settings, "LIVE_COMMERCE_ENABLED", False) or getattr(settings, "SAMPLE_ITEMS_SELLABLE", False)
+    ready = _stripe_ready()
     return {
-        "checkout_ready": _stripe_ready(),
+        "checkout_ready": ready,
         "mode": mode,
-        "preview": not _stripe_ready(),
-        "sample_catalogue": False if is_live else Product.objects.filter(status="active", is_illustrative=True).exists(),
+        "preview": not ready,
+        "sample_catalogue": Product.objects.filter(status="active", is_illustrative=True).exists(),
         "contact_ready": bool(settings.STORE_SUPPORT_EMAIL),
     }
 
@@ -145,8 +148,8 @@ def _product_payload(product):
         ] or ([{"url": product.image_url, "alt": product.image_alt or product.name}] if product.image_url else []),
         "description": product.description,
         "detail": product.details,
-        "illustrative": False if (getattr(settings, "LIVE_COMMERCE_ENABLED", False) or getattr(settings, "SAMPLE_ITEMS_SELLABLE", False)) else product.is_illustrative,
-        "sourcing_status": "verified" if (getattr(settings, "LIVE_COMMERCE_ENABLED", False) or getattr(settings, "SAMPLE_ITEMS_SELLABLE", False)) else product.sourcing_status,
+        "illustrative": product.is_illustrative,
+        "sourcing_status": product.sourcing_status,
         "sellable": product.sellable,
         "featured": product.featured,
         "sizes": [variant.size for variant in variants],

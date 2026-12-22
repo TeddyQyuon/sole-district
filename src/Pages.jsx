@@ -67,7 +67,7 @@ export function Home() {
     return [
       {
         title: 'Sneakers',
-        eyebrow: 'VERIFIED DEADSTOCK',
+        eyebrow: 'LOW & HIGH TOPS',
         to: '/shop?category=Sneakers',
         count: countMatch((p) => p.category === 'Sneakers'),
         image: findImg((p) => p.category === 'Sneakers' && p.featured, 0),
@@ -114,21 +114,21 @@ export function Home() {
   return (
     <>
       <section className="hero">
-        <img className="hero-photo" src="/assets/hero.webp" alt="Streetwear and authentic sneakers curation" fetchPriority="high" width="1586" height="992" />
+        <img className="hero-photo" src="/assets/hero.webp" alt="Streetwear and sneakers" fetchPriority="high" width="1586" height="992" />
         <div className="hero-scrim" aria-hidden="true" />
         <div className="hero-copy">
           <div className="hero-live-row hero-stagger hero-stagger-1">
             <span className="eyebrow">
               <span className="live-pulse-dot" aria-hidden="true" />
-              100% AUTHENTIC SNEAKERS & STREETWEAR
+              PORTFOLIO DEMO STORE
             </span>
-            <span className="hero-live-count">{products.length} VERIFIED PIECES · SG</span>
+            <span className="hero-live-count">{products.length} SAMPLE PIECES · SG</span>
           </div>
           <h1 className="hero-headline">
             <span className="hero-line-mask"><span className="hero-line-inner hero-line-1">THE NEXT</span></span>
             <span className="hero-line-mask"><span className="hero-line-inner hero-line-2">STREET STANDARD.</span></span>
           </h1>
-          <p className="hero-stagger hero-stagger-3">Verified authentic sneakers, heavyweight streetwear apparel, and accessories. Hand-inspected by specialists, dispatched directly from Singapore.</p>
+          <p className="hero-stagger hero-stagger-3">Sneakers, heavyweight streetwear and accessories in a working demo of a Singapore store. Products and stock are illustrative.</p>
           <div className="hero-cta-group hero-stagger hero-stagger-4">
             <Button to="/shop" className="hero-primary-cta">Explore collection <ArrowRight size={21} /></Button>
             <Link to="/shop?new=true" className="button button-outline-hero">New Arrivals</Link>
@@ -293,35 +293,35 @@ export function Home() {
         <ProductGrid products={jordanSneakers} />
       </Reveal>
 
-      {/* Authenticity Trust Standard */}
+      {/* How the demo store works */}
       <Reveal as="section" className="auth-trust-banner">
         <div className="auth-trust-header">
           <div>
-            <span className="eyebrow">VERIFICATION PROMISE</span>
-            <h2>THE 4-POINT AUTHENTICITY STANDARD.</h2>
+            <span className="eyebrow">PORTFOLIO DEMO</span>
+            <h2>HOW THIS STORE WORKS.</h2>
           </div>
-          <p>Every sneaker, garment, and accessory that passes through Sole District undergoes rigorous physical evaluation before reaching your doorstep.</p>
+          <p>SOLE DISTRICT is a full-stack portfolio project, not a trading retailer. These are the parts doing the work.</p>
         </div>
         <div className="auth-trust-grid">
           <div className="auth-trust-card spotlight-surface" onPointerMove={handleSpotlightMove}>
-            <span className="card-step">01 / PHYSICAL AUDIT</span>
-            <h3>Stitching, Weave & Geometry</h3>
-            <p>Every seam, collar height, heavyweight fleece GSM, and silhouette curve is measured against verified production baselines.</p>
+            <span className="card-step">01 / CATALOGUE</span>
+            <h3>Illustrative products</h3>
+            <p>Prices, images and stock are sample data. No supplier relationship or brand authorisation is claimed.</p>
           </div>
           <div className="auth-trust-card spotlight-surface" onPointerMove={handleSpotlightMove}>
-            <span className="card-step">02 / OPTICAL & UV</span>
-            <h3>Materials, Labels & Blacklight</h3>
-            <p>Full UV examination and woven neck/wash label inspection to verify typography, ink density, and dye consistency.</p>
+            <span className="card-step">02 / PRICING</span>
+            <h3>Server-side totals</h3>
+            <p>The server works out every price, discount and delivery fee, so totals cannot be changed in the browser.</p>
           </div>
           <div className="auth-trust-card spotlight-surface" onPointerMove={handleSpotlightMove}>
-            <span className="card-step">03 / DEADSTOCK AUDIT</span>
-            <h3>Packaging, Tags & Hardware</h3>
-            <p>Original retail boxes, dust bags, hangtags, YKK/custom zippers, barcode checks, and factory accessories.</p>
+            <span className="card-step">03 / STOCK</span>
+            <h3>Reserved at checkout</h3>
+            <p>Stock is held while a payment is open and released if it fails or expires, which prevents overselling.</p>
           </div>
           <div className="auth-trust-card spotlight-surface" onPointerMove={handleSpotlightMove}>
-            <span className="card-step">04 / DISPATCH SEAL</span>
-            <h3>Tamper-Evident Seal</h3>
-            <p>Dispatched with an individually numbered Sole District security tag and backed by our 100% authenticity guarantee.</p>
+            <span className="card-step">04 / PAYMENTS</span>
+            <h3>Confirmed by webhook</h3>
+            <p>An order is marked paid only after a signed Stripe event arrives, never because of a redirect.</p>
           </div>
         </div>
       </Reveal>
@@ -338,9 +338,9 @@ export function Home() {
       </Reveal>
 
       <Reveal as="section" className="trust-strip">
-        <div><span>01</span><strong><AnimatedCount value={products.length} suffix="+" /> Verified Pieces</strong><p>Multi-point physical verification across <AnimatedCount value={derivedBrands.length} /> global labels in stock.</p></div>
-        <div><span>02</span><strong>Singapore Dispatch</strong><p>Local stock with same-day dispatch and tracked courier delivery across all 28 SG districts.</p></div>
-        <div><span>03</span><strong>Complimentary Delivery</strong><p>Complimentary tracked delivery on all orders over S$150.</p></div>
+        <div><span>01</span><strong><AnimatedCount value={products.length} suffix="+" /> Sample Pieces</strong><p>An illustrative catalogue across <AnimatedCount value={derivedBrands.length} /> labels.</p></div>
+        <div><span>02</span><strong>Singapore Addresses</strong><p>Postal code lookup and delivery details across all 28 SG districts.</p></div>
+        <div><span>03</span><strong>Delivery Pricing</strong><p>Checkout applies S$8 delivery, free on orders over S$150.</p></div>
       </Reveal>
     </>
   );
@@ -680,10 +680,10 @@ export function ShopPage() {
       <div className="page-heading">
         <div>
           <span className="eyebrow">
-            {newOnly ? 'FRESH ROTATION' : saleOnly ? 'LIMITED ARCHIVE MARKDOWNS' : 'AUTHENTIC ROTATION'}
+            {newOnly ? 'FRESH ROTATION' : saleOnly ? 'LIMITED ARCHIVE MARKDOWNS' : 'FULL ROTATION'}
           </span>
           <h1>{headingTitle}</h1>
-          <p>Hand-verified authentic footwear grails, heavyweight streetwear apparel, and everyday accessories.</p>
+          <p>Footwear grails, heavyweight streetwear apparel, and everyday accessories. Sample catalogue.</p>
         </div>
         <span className="results-counter-badge">{found.length} {found.length === 1 ? 'piece' : 'pieces'}</span>
       </div>
@@ -1175,29 +1175,19 @@ export function ProductPage() {
 
           <p className="description">{product.description}</p>
 
-          {/* Authenticity Box for all categories (Sneakers, Clothing, Accessories) */}
-          <div className="authenticity-box">
-            <div className="authenticity-box-header">
-              <ShieldCheck size={20} weight="fill" color="#566e00" />
-              <strong>100% Authentic Guaranteed</strong>
-              <span>{isSneaker ? 'Verified Deadstock' : 'Verified Brand New'}</span>
+          {product.illustrative !== false && (
+            <div className="authenticity-box">
+              <div className="authenticity-box-header">
+                <strong>Portfolio demo item</strong>
+                <span>Illustrative</span>
+              </div>
+              <ul>
+                <li>Price, images and stock are sample data</li>
+                <li>No supplier or authenticity checks have been recorded</li>
+                <li>Nothing will be shipped</li>
+              </ul>
             </div>
-            <ul>
-              {isSneaker ? (
-                <>
-                  <li>✓ Multi-point physical verification by sneaker specialists</li>
-                  <li>✓ Brand new in original packaging with verified security tag</li>
-                  <li>✓ Dispatched locally from Singapore with tracked delivery</li>
-                </>
-              ) : (
-                <>
-                  <li>✓ Multi-point garment fabric weight, weave, wash tag & hardware inspection</li>
-                  <li>✓ Brand new with original retail tags & tamper-evident District seal</li>
-                  <li>✓ Dispatched locally from Singapore with tracked courier delivery</li>
-                </>
-              )}
-            </ul>
-          </div>
+          )}
 
           <div className="colour-row"><span>Colourway</span><span>{product.color.split(' / ')[0]}</span></div>
 
@@ -1285,7 +1275,7 @@ export function ProductPage() {
           </details>
           <details>
             <summary>Sourcing & verification <CaretDown size={16} /></summary>
-            <p>{product.illustrative && !product.sellable ? 'This is an illustrative preview. Supplier evidence and physical product checks have not been recorded, so this item cannot be purchased.' : 'Sourcing information and authentic product checks are verified for this product.'}</p>
+            <p>{product.illustrative === false ? 'The store has recorded supplier and product check references for this item.' : 'This is an illustrative item. Supplier evidence and physical product checks have not been recorded, so it cannot be bought with real money.'}</p>
           </details>
           <button className="underlined sizing-help" onClick={() => setGuideOpen(true)}>Need help with sizing?</button>
         </div>
@@ -1817,7 +1807,8 @@ export function Checkout() {
           </fieldset>
 
           <p className="summary-footnote">All amounts in SGD. Your discount is included in the secure payment total.</p>
-          {!store.checkout_ready && <div className="checkout-notice">Preview only. Payments are disabled until Stripe is configured and the catalogue is verified.</div>}
+          {!store.checkout_ready && <div className="checkout-notice">Preview only. Payments are disabled in this portfolio demo.</div>}
+          {store.checkout_ready && store.mode === 'test' && <div className="checkout-notice">Test mode. Use a Stripe test card; no real charge is made and nothing ships.</div>}
           {error && <p className="form-error" role="alert">{error}</p>}
           <Button disabled={busy || !store.checkout_ready || lines.some((line) => line.product.sellable === false)} onClick={pay}>
             {busy ? 'Opening secure checkout…' : 'Continue to secure payment'} <ArrowRight size={20} />
@@ -1832,7 +1823,7 @@ export function Checkout() {
 
 export function Complete() {
   const [params] = useSearchParams();
-  const { setCart } = useShop();
+  const { setCart, store } = useShop();
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
   const sessionId = params.get('session_id');
@@ -1863,6 +1854,7 @@ export function Complete() {
   }, [sessionId, setCart]);
 
   const paid = order?.payment_status === 'paid';
+  const testMode = store.mode !== 'live';
   const pending = order && ['pending', 'payment_pending'].includes(order.status);
   const shippingAddr = order?.shipping_address || {};
 
@@ -1870,11 +1862,11 @@ export function Complete() {
     <div className="section complete-page">
       <span className="eyebrow">SOLE DISTRICT</span>
       <h1>{paid ? 'Your order is confirmed.' : order?.status === 'expired' || order?.status === 'payment_failed' ? 'Payment was not completed.' : error ? 'Order unavailable.' : 'Checking your payment.'}</h1>
-      <p>{paid ? 'Thank you. Your order has been placed and is being prepared for Singapore courier dispatch.' : pending ? 'Stripe is confirming your payment. This page will update when the verified payment event arrives.' : 'The store checks payment status with its server. A redirect by itself does not confirm a purchase.'}</p>
+      <p>{paid && testMode ? 'Test payment confirmed. No real charge was made and nothing will be shipped.' : paid ? 'Thank you. Your order has been placed and is being prepared for Singapore courier dispatch.' : pending ? 'Stripe is confirming your payment. This page will update when the verified payment event arrives.' : 'The store checks payment status with its server. A redirect by itself does not confirm a purchase.'}</p>
       {error && <p role="alert" className="form-error">{error}</p>}
       
       {/* 4-Stage Post-Purchase Order Timeline */}
-      {paid && (
+      {paid && !testMode && (
         <div className="order-stepper-container">
           <h2>Order fulfillment status</h2>
           <div className="order-stepper">
@@ -1888,15 +1880,15 @@ export function Complete() {
             <div className="step-node active">
               <div className="node-icon"><ShieldCheck size={22} weight="duotone" /></div>
               <div className="node-info">
-                <strong>Authentication Check</strong>
-                <span>District tag & condition inspection</span>
+                <strong>Order Review</strong>
+                <span>Items checked before packing</span>
               </div>
             </div>
             <div className="step-node">
               <div className="node-icon"><Package size={22} /></div>
               <div className="node-info">
-                <strong>Custom Packaging</strong>
-                <span>Double-boxed & sealed</span>
+                <strong>Packing</strong>
+                <span>Prepared for the courier</span>
               </div>
             </div>
             <div className="step-node">

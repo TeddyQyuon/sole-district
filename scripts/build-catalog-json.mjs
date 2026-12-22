@@ -43,7 +43,7 @@ const catalog = [
       { url: "/assets/sneakers/jordan-4-military-black-2.jpg", alt: "Air Jordan 4 Military Black 3/4 angle" }
     ],
     description: "A clean monochromatic translation of the original 1989 silhouette. Smooth white leather paired with light grey suede mudguards and deep black accents.",
-    detail: "Genuine leather upper with soft suede overlay at the toe. Molded eyelets, quarter panel mesh netting, and visible Air-Sole unit in the heel. Sculpted polyurethane midsole and herringbone rubber outsole.",
+    detail: "Leather upper with soft suede overlay at the toe. Molded eyelets, quarter panel mesh netting, and visible Air-Sole unit in the heel. Sculpted polyurethane midsole and herringbone rubber outsole.",
     sizes: ["7", "7.5", "8", "8.5", "9", "9.5", "10", "10.5", "11"],
     unavailable: ["10.5"],
     featured: true

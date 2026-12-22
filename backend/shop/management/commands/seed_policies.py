@@ -1,7 +1,6 @@
-"""Seed the five essential store policies required for live checkout activation."""
+"""Create unpublished drafts of the five store policies for the owner to review."""
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from django.utils import timezone
 
 from shop.models import StorePolicy
 
@@ -30,25 +29,20 @@ POLICIES = [
     {
         "slug": "store",
         "title": "Store Verification & Information",
-        "body": "SOLE DISTRICT is an independent curated streetwear and sneakers retail platform based in Singapore. We specialize in verified authentic footwear, apparel, and lifestyle accessories. Customer assistance is available via our verified support channel.",
+        "body": "SOLE DISTRICT is an independent curated streetwear and sneakers retail platform based in Singapore. This is a portfolio project: catalogue prices, images and stock are illustrative, and no brand authorisation is claimed.",
     },
 ]
 
 
 class Command(BaseCommand):
-    help = "Seed and approve the five required store policies for live checkout readiness."
+    help = "Create missing store policies as unpublished drafts. Never approves or overwrites one."
 
     @transaction.atomic
     def handle(self, *args, **options):
-        now = timezone.now()
-        for p in POLICIES:
-            StorePolicy.objects.update_or_create(
-                slug=p["slug"],
-                defaults={
-                    "title": p["title"],
-                    "body": p["body"],
-                    "published": True,
-                    "approved_at": now,
-                },
-            )
-        self.stdout.write(self.style.SUCCESS("Successfully seeded and approved all 5 store policies."))
+        created = sum(
+            StorePolicy.objects.get_or_create(
+                slug=p["slug"], defaults={"title": p["title"], "body": p["body"], "published": False},
+            )[1]
+            for p in POLICIES
+        )
+        self.stdout.write(self.style.SUCCESS(f"Created {created} policy drafts for owner review."))
