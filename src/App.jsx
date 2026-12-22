@@ -1187,7 +1187,7 @@ function Footer() {
       </div>
       <div className="footer-bottom">
         <span>© {new Date().getFullYear()} SOLE DISTRICT</span>
-        <span>{store.preview ? 'Preview catalogue · Purchases disabled' : 'Singapore store · Payments handled by Stripe'}</span>
+        <span>{store.preview ? 'Preview catalogue · Purchases disabled' : store.mode === 'test' ? 'Portfolio demo · Stripe test mode, no real charges' : 'Singapore store · Payments handled by Stripe'}</span>
         <span>SG / SGD</span>
       </div>
     </footer>

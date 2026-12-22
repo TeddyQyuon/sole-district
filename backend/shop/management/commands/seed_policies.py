@@ -1,4 +1,4 @@
-"""Create missing policy drafts for merchant review."""
+"""Create unpublished drafts of the five store policies for the owner to review."""
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
@@ -29,22 +29,20 @@ POLICIES = [
     {
         "slug": "store",
         "title": "Store Verification & Information",
-        "body": "SOLE DISTRICT is an independent curated streetwear and sneakers retail platform based in Singapore. The collection includes footwear, apparel and accessories.",
+        "body": "SOLE DISTRICT is an independent curated streetwear and sneakers retail platform based in Singapore. This is a portfolio project: catalogue prices, images and stock are illustrative, and no brand authorisation is claimed.",
     },
 ]
 
 
 class Command(BaseCommand):
-    help = "Create missing policy drafts without publishing or overwriting merchant edits."
+    help = "Create missing store policies as unpublished drafts. Never approves or overwrites one."
 
     @transaction.atomic
     def handle(self, *args, **options):
-        for p in POLICIES:
+        created = sum(
             StorePolicy.objects.get_or_create(
-                slug=p["slug"],
-                defaults={
-                    "title": p["title"],
-                    "body": p["body"],
-                },
-            )
-        self.stdout.write(self.style.SUCCESS("Missing policy drafts created. Review them before publication."))
+                slug=p["slug"], defaults={"title": p["title"], "body": p["body"], "published": False},
+            )[1]
+            for p in POLICIES
+        )
+        self.stdout.write(self.style.SUCCESS(f"Created {created} policy drafts for owner review."))

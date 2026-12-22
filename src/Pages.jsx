@@ -841,7 +841,19 @@ export function ProductPage() {
 
           <p className="description">{product.description}</p>
 
-          {(store.preview || !product.sellable) && <p className="preview-note">Preview item · Try a size and review it in your bag. Payments are disabled for this item.</p>}
+          {product.illustrative !== false && (
+            <div className="authenticity-box">
+              <div className="authenticity-box-header">
+                <strong>Portfolio demo item</strong>
+                <span>Illustrative</span>
+              </div>
+              <ul>
+                <li>Price, images and stock are sample data</li>
+                <li>No supplier or authenticity checks have been recorded</li>
+                <li>Nothing will be shipped</li>
+              </ul>
+            </div>
+          )}
 
           <div className="size-heading">
             <strong>Select size {isSneaker ? '(UK)' : ''}</strong>
@@ -887,7 +899,7 @@ export function ProductPage() {
                 ? selectedVariant
                   ? `Preview availability only · ${selectedVariant.size_system === 'UK' ? 'UK ' : ''}${selectedVariant.size} selected${selectedVariant.available <= 3 ? ` · Only ${selectedVariant.available} left` : ''}`
                   : lowStock
-                    ? '⚡ Low stock across remaining sizes · Illustrative preview'
+                    ? 'Low stock across remaining sizes · Illustrative preview'
                     : 'Illustrative sizes · preview only'
                 : selectedVariant
                   ? `✓ ${selectedVariant.size_system === 'UK' ? 'UK ' : ''}${selectedVariant.size} selected · ${selectedVariant.available} available`
@@ -927,7 +939,7 @@ export function ProductPage() {
           </details>
           <details>
             <summary>Sourcing & verification <CaretDown size={16} /></summary>
-            <p>{product.sourcing_status === 'verified' && !product.illustrative ? 'Supplier records are marked as verified.' : 'This catalogue entry has no verified sourcing information.'}</p>
+            <p>{product.illustrative === false ? 'The store has recorded supplier and product check references for this item.' : 'This is an illustrative item. Supplier evidence and physical product checks have not been recorded, so it cannot be bought with real money.'}</p>
           </details>
           <button className="underlined sizing-help" onClick={() => setGuideOpen(true)}>Need help with sizing?</button>
         </div>
@@ -1466,6 +1478,7 @@ export function Checkout() {
 
           <p className="summary-footnote">All amounts in SGD. Delivery is calculated before discounts.</p>
           {unavailable && <div className="checkout-notice">Review the items in your bag before continuing.</div>}
+          {store.checkout_ready && store.mode === 'test' && <div className="checkout-notice">Test mode. Use a Stripe test card; no real charge is made and nothing ships.</div>}
           {error && <p className="form-error" role="alert">{error}</p>}
           <Button disabled={busy || preview || unavailable || (appliedPromo === 'SOLE20' && subtotal < 10000)} onClick={pay}>
             {busy ? 'Opening secure checkout…' : preview ? 'Payments disabled' : 'Continue to secure payment'} <ArrowRight size={20} />
@@ -1480,7 +1493,7 @@ export function Checkout() {
 
 export function Complete() {
   const [params] = useSearchParams();
-  const { setCart } = useShop();
+  const { setCart, store } = useShop();
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
   const sessionId = params.get('session_id');
@@ -1511,6 +1524,7 @@ export function Complete() {
   }, [sessionId, setCart]);
 
   const paid = order?.payment_status === 'paid';
+  const testMode = store.mode !== 'live';
   const pending = !paid && order && ['pending', 'payment_pending'].includes(order.status);
   const shippingAddr = order?.shipping_address || {};
 
@@ -1519,8 +1533,9 @@ export function Complete() {
       <span className="eyebrow">SOLE DISTRICT</span>
       <h1>{error ? 'Order unavailable.' : orderHeading(order)}</h1>
       {pending && <p>Waiting for payment confirmation. This page will update automatically.</p>}
+      {paid && testMode && <p>Test payment confirmed. No real charge was made and nothing will be shipped.</p>}
       {error && <p role="alert" className="form-error">{error}</p>}
-      {paid && ['paid', 'fulfilling', 'shipped', 'completed'].includes(order.status) && (
+      {paid && !testMode && ['paid', 'fulfilling', 'shipped', 'completed'].includes(order.status) && (
         <section className="order-stepper-container">
           <h2>Order progress</h2>
           <div className="order-stepper">

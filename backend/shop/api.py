@@ -88,7 +88,10 @@ def _stripe_ready():
         and settings.DATABASES["default"]["ENGINE"].endswith("postgresql")
         and settings.EMAIL_HOST and "example.invalid" not in settings.DEFAULT_FROM_EMAIL
         and StorePolicy.objects.filter(slug__in=["delivery", "returns", "privacy", "terms", "store"],
-            published=True, approved_at__isnull=False, approved_by__isnull=False).count() == 5):
+            published=True, approved_at__isnull=False, approved_by__isnull=False).count() == 5
+        # A live store with nothing reviewed for sale is still a preview.
+        and any(product.sellable for product in Product.objects.filter(
+            status="active", is_illustrative=False, sourcing_status="verified"))):
         return False
     return True
 

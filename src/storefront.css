@@ -325,3 +325,11 @@ dialog.overlay {
   .bag-link { padding-inline: 4px; gap: 3px; }
   .sticky-info .sticky-brand, .sticky-info .sticky-name { display: none; }
 }
+
+.authenticity-box { margin-block: 18px; padding: 14px 16px; border: 1px solid var(--line, #dcdad4); background: #f1f0ec; font-size: 13px; line-height: 1.5; }
+.authenticity-box-header { display: flex; justify-content: space-between; gap: 12px; }
+.authenticity-box-header span, .authenticity-box li { color: var(--muted); }
+.authenticity-box ul { display: grid; gap: 4px; margin: 8px 0 0; padding-left: 18px; list-style: disc; }
+.filters.desktop-filters-sidebar { padding: 16px; }
+.breadcrumb { align-items: center; font-size: 12px; }
+.breadcrumb a, .footer-top a { display: inline-flex; align-items: center; min-height: 24px; }

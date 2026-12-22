@@ -79,6 +79,9 @@ class Product(models.Model):
 
     @property
     def sellable(self):
+        # Sample items may only ever be bought with Stripe test keys.
+        if settings.SAMPLE_ITEMS_SELLABLE and settings.STRIPE_SECRET_KEY.startswith("sk_test_"):
+            return self.status == "active"
         return (self.status == "active" and not self.is_illustrative
                 and self.effective_sourcing_status == "verified")
 
